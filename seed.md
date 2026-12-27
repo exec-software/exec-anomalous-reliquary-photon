@@ -2,7 +2,8 @@
 
 Start with [the Linux host](docs/adr/0006-linux-browser.md),
 [engine navigation](docs/adr/0007-engine-navigation.md),
-[free workspaces](docs/adr/0008-free-desktop.md) and the
+[free workspaces](docs/adr/0008-free-desktop.md),
+[workspace overview and imports](docs/adr/0009-workspace-overview.md) and the
 [release gates](docs/roadmap.md). The shared Execute rules are in
 [docs/agents.md](docs/agents.md). Audit with `djinn.photon.nildata`.
 The starter also carries a manifest for its bundled tools.
@@ -20,7 +21,11 @@ Keep these boundaries intact when changing navigation.
 - Only the trusted field and frame controls issue commands. Validate
   the originating handle, epoch and selection. Hidden pages stay mounted.
   Keep drag previews out of the saved geometry and out of Stage.
-- Validate and preview every session file before replacing the live layout.
+- Validate every session file before preview. Bind the selection to its
+  checked order. Adding requires new IDs even for an identical file. Keep
+  old views mounted and open only selected addresses after confirmation.
+  Replacement has its own confirmation. Suppress global close and reload
+  shortcuts while the target page is hidden behind the overview.
   Never restore permissions, request bodies or provider handles from a file.
 - A loaded panel needs two WebViews. The old 16-view limit could stop an
   eighth page loading. Exercise all twelve pages and slot reuse against the

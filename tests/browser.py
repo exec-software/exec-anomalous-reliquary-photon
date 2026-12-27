@@ -69,8 +69,7 @@ let count = 0, width = 0, reported = false;
 const narrower = () => innerWidth > 0 && innerWidth < width - 80;
 // WebKit reports the real visibility change after each workspace switch.
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden && count === 1 && path === '/west') fetch('/away');
-    if (!document.hidden && count) fetch('/shown' + path);
+    if (count) fetch((document.hidden ? '/away' : '/shown') + path);
 });
 button.onmouseenter = () => fetch('/over' + path);
 button.onclick = () => {
@@ -277,22 +276,43 @@ def exercise(edition, command, server, *, confirm):
             expect(f"/live{path}/{count}/{size}")
             xdo("mousemove", "--window", window, "440", "89")
 
+        def switch(shortcut, source, target):
+            # The outgoing and incoming WebViews report independently.
+            xdo("key", shortcut)
+            away, shown = "/away" + source, "/shown" + target
+            first = expect(away, shown)
+            expect(shown if first == away else away)
+
+        def jump(source, target):
+            xdo("key", "ctrl+e")
+            expect("/away" + source)
+            xdo("key", "ctrl+w")  # Must not close a hidden panel.
+            quiet()  # Let the overview take focus without loading a site.
+            xdo("type", "--delay", "25", target)
+            xdo("key", "Return")
+            expect("/shown" + target)
+
         xdo("mousemove", "--window", window, "440", "89")
         visit("/west")
         probe("/west", 1, "large")
         xdo("key", "ctrl+n")
-        expect("/away")
+        expect("/away/west")
         visit("/east")
         probe("/east", 1, "large")
-        xdo("key", "alt+1")
-        expect("/shown/west")
+        switch("alt+1", "/east", "/west")
         probe("/west", 2, "large")
         xdo("windowsize", "--sync", window, "940", "660")
         expect("/resized")
         probe("/west", 3, "small")
-        xdo("key", "alt+2")
-        expect("/shown/east")
+        switch("alt+2", "/west", "/east")
         probe("/east", 2, "small")
+
+        # Search in both directions so accepting the first unfiltered result
+        # cannot pass. Each page must retain its original in-memory counter.
+        jump("/east", "/west")
+        probe("/west", 4, "small")
+        jump("/west", "/east")
+        probe("/east", 3, "small")
 
     with tempfile.TemporaryFile() as log, subprocess.Popen(
             args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT) as app:
@@ -306,10 +326,21 @@ def exercise(edition, command, server, *, confirm):
             else:
                 browser_navigation()
             workspaces()
+            quiet()
             xdo("key", "ctrl+q")
             if app.wait(timeout=8) != 0:
                 raise AssertionError(f"{edition} exited with {app.returncode}")
-            quiet()
+            # Destroying a WebView can send a final visibility notification,
+            # even for an already hidden workspace. No further visits are OK.
+            closing = {"/away/east", "/away/west"}
+            while True:
+                try:
+                    event = server.events.get(timeout=0.35)
+                except Empty:
+                    break
+                if event not in closing:
+                    raise AssertionError(f"{edition} unexpected event on quit: {event}")
+                closing.remove(event)
         except BaseException:
             if app.poll() is None:
                 app.kill()

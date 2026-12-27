@@ -153,7 +153,13 @@ def exercise(app, server):
     chooser()
     expect("/review")
     quiet()
-    click(267, 384)  # Open session, below both reviewed addresses.
+    click(881, 750)  # Review replacing all workspaces.
+    quiet()  # Reviewing the replacement must not visit an address.
+    click(87, 750)  # Back to selection.
+    quiet()
+    click(881, 750)
+    quiet()
+    click(1091, 750)  # Confirm visiting the reviewed addresses.
     expect("/first", "/second", "/ready/first", "/ready/second")
     quiet()
     xdo("key", "ctrl+r")

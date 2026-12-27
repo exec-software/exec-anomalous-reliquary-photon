@@ -15,14 +15,18 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
   to resize it. Click a panel in the bottom strip to bring it forward.
   **Ctrl+W** closes the selected panel.
 - **Ctrl+N** creates a workspace. Use its pencil to rename it. Switch with
-  **Alt+1** through **Alt+0**. **Ctrl+E** lists panels and lets you move
-  them between workspaces. **Ctrl+Shift+W** asks before closing a workspace.
+  **Alt+1** through **Alt+0**. **Ctrl+Shift+W** asks before closing a workspace.
+- **Ctrl+E** shows every workspace. Filter by name or address, use the
+  arrow keys and press **Enter** to jump to a live page. **Move to…**
+  sends a panel to another workspace or a new one. **Escape** goes back.
 - Double-click a panel title to fill the desk. **Ctrl+Shift+S** puts the
   front two panels side by side. **Escape** restores their positions.
   **Ctrl+Shift+T** replaces the layout with tiles.
 - **Ctrl+S** saves names, theme, layout and current addresses as plain
-  text. URLs can contain private information. **Ctrl+O** shows the
-  addresses before replacing open workspaces and loading the pages again.
+  text. URLs can contain private information. **Ctrl+O** shows every saved
+  address. Select workspaces and choose **Add to session** to open those
+  addresses alongside your live pages. **Replace session…** asks before
+  closing all open pages and restoring the entire file and its theme.
   Cookies, form data and history stay out of the file.
 - **Ctrl+R** reloads the page. **Ctrl+H** goes Home. **Ctrl+Q** quits.
   Save before quitting if you want to reopen the layout later.
