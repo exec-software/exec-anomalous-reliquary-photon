@@ -1,0 +1,137 @@
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+
+module photon_composition_tests
+
+import nil.std.core
+import nil.std.io
+import photon.workspaces
+import photon.archive
+import photon.composition
+
+fn check(ok: bool, reason: text)
+  if not ok then panic(reason) end if
+end fn
+
+fn arrange(commands: array<text>) -> desktop
+  let d = new_desktop()
+  for command in commands
+    check(apply_layout(d, command) == "", "fixture failed " + command)
+  end for
+  return d
+end fn
+
+fn fixture() -> saved_session
+  let d = arrange([
+    "new", "move 1 10 20 300 400", "new", "pair", "pick 1",
+    "desk-new", "rename Workspace", "new", "fold 3", "new", "stage 4",
+    "desk-new", "rename Empty λ", "desk desk-2"
+  ])
+  # Page order differs from z order. Stage and pair keep their sides even
+  # when the left panel was raised last.
+  let pages = [
+    saved_page { id: 4, url: "https://example.org/stage" },
+    saved_page { id: 1, url: "https://example.org/left" },
+    saved_page { id: 3, url: "" },
+    saved_page { id: 2, url: "https://example.org/right" }
+  ]
+  return saved_session { layout: d, pages: pages, light: true }
+end fn
+
+fn all_spaces()
+  let live = arrange([
+    "new", "move 1 42 52 520 410", "stage 1", "desk-new", "new", "fold 2",
+    "desk-new", "new", "desk-close", "desk desk-1"
+  ])
+  let incoming = fixture()
+  let before = encode_session(incoming).unwrap()
+  let generation = live.strip.generation
+  let result = photon.composition::combine(live, incoming, "111").unwrap()
+  let d = result.layout
+  check(d.serial == 6 and d.next_panel == 7, "retired IDs reused")
+  check(d.spaces.len() == 5 and d.strip.tabs.len() == 5 and d.strip.active == "desk-5", "desk order or selection")
+  check(d.spaces[0].id == "desk-1" and d.spaces[0].stage == 1 and d.spaces[0].panels[0].x == 42, "live Stage")
+  check(d.spaces[1].id == "desk-2" and d.spaces[1].panels[0].folded, "live stack")
+  check(d.strip.tabs[2].title == "Workspace" and d.strip.tabs[3].title == "Workspace", "duplicate titles")
+  check(d.strip.tabs[4].title == "Empty λ" and d.spaces[4].panels.len() == 0, "empty workspace")
+  let pair = d.spaces[2]
+  check(pair.id == "desk-4" and pair.stage == 5 and pair.pair == 4, "pair sides")
+  check(pair.panels[1].id == 5 and pair.panels[1].x == 10 and pair.panels[1].h == 400, "focus or geometry")
+  let staged = current_space(d)
+  check(staged.stage == 7 and staged.pair == 0 and front(d) == 7 and staged.panels[0].folded, "Stage or fold")
+  let pages = result.pages
+  check(pages.len() == 4 and pages[0].id == 4 and pages[0].url == "https://example.org/right", "right binding")
+  check(pages[1].id == 5 and pages[1].url == "https://example.org/left", "left binding")
+  check(pages[2].id == 6 and pages[2].url == "" and pages[3].id == 7, "Home or staged binding")
+
+  # Mutations after the handoff must not leak through nested arrays or records.
+  d.strip.tabs[0].title = "Changed"
+  d.strip.tabs[2].title = "Changed"
+  d.spaces[0].stage = 0
+  d.spaces[0].panels[0].x = 100
+  pair.panels[1].y = 0
+  pages[0].url = ""
+  check(apply_layout(d, "new") == "" and apply_layout(d, "desk-new") == "", "extend combined layout")
+  check(live.serial == 3 and live.next_panel == 3 and live.spaces.len() == 2, "live counters or spaces changed")
+  check(live.strip.generation == generation and live.strip.active == "desk-1", "live selection changed")
+  check(live.strip.tabs.len() == 2 and live.strip.tabs[0].title == "Workspace", "live tab changed")
+  check(current_space(live).stage == 1 and locate(live, 1).unwrap().x == 42, "live pane changed")
+  check(encode_session(incoming).unwrap() == before, "source archive changed")
+end fn
+
+fn partial()
+  let live = new_desktop()
+  let incoming = decode_session(encode_session(fixture()).unwrap()).unwrap()
+  let result = photon.composition::combine(live, incoming, "101").unwrap()
+  let d = result.layout
+  check(d.strip.active == "desk-2" and current_space(d).stage == 2, "fallback to first selected desk")
+  check(d.serial == 3 and d.next_panel == 2 and result.pages.len() == 2, "skipped items consumed IDs")
+  check(d.strip.tabs[2].title == "Empty λ" and d.spaces[2].panels.len() == 0, "noncontiguous selection")
+  let empty = photon.composition::combine(live, incoming, "001").unwrap()
+  check(empty.layout.strip.active == "desk-2" and empty.pages.len() == 0, "empty desk import")
+  for mask in ["", "0", "11", "1111", "000", "01 ", "1x0", "2 1", "λ1"]
+    check(photon.composition::combine(live, incoming, mask).is_error(), "accepted invalid selection " + mask)
+  end for
+  check(live.strip.active == "desk-1" and live.spaces.len() == 1, "selection changed live desktop")
+end fn
+
+fn limits()
+  let incoming = fixture()
+  let live = new_desktop()
+  while live.spaces.len() < 9
+    check(apply_layout(live, "desk-new") == "", "fill strip")
+  end while
+  while live.next_panel < 10
+    check(apply_layout(live, "new") == "", "fill desktop")
+  end while
+  check(photon.composition::combine(live, incoming, "101").is_error(), "workspace overflow")
+  let full = photon.composition::combine(live, incoming, "010").unwrap().layout
+  check(full.spaces.len() == 10 and full.next_panel == 12, "exact capacity")
+  check(apply_layout(live, "new") == "", "add live panel")
+  check(photon.composition::combine(live, incoming, "100").is_error(), "panel overflow")
+  check(live.spaces.len() == 9 and live.next_panel == 11 and front(live) == 11, "overflow changed live desktop")
+
+  let near = new_desktop()
+  near.serial = 2147483646
+  near.next_panel = 2147483645
+  check(photon.composition::combine(near, incoming, "101").is_error(), "workspace ID overflow")
+  let last = photon.composition::combine(near, incoming, "100").unwrap().layout
+  check(last.strip.active == "desk-2147483647" and front(last) == 2147483647, "last IDs")
+  near.next_panel = 2147483646
+  check(photon.composition::combine(near, incoming, "010").is_error(), "panel ID overflow")
+  near.next_panel = 2147483647
+  check(photon.composition::combine(near, incoming, "001").is_ok(), "empty desk needs no panel ID")
+
+  let stale = new_desktop()
+  stale.strip.generation = 9223372036854775805
+  check(photon.composition::combine(stale, incoming, "101").is_error(), "final selection exceeded strip generation")
+  check(stale.strip.tabs.len() == 1 and stale.spaces.len() == 1 and stale.next_panel == 0, "partial import")
+end fn
+
+fn main() -> i32
+  all_spaces()
+  partial()
+  limits()
+  writeln("Photon session composition passed")
+  return 0
+end fn
