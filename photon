@@ -1,0 +1,110 @@
+#!/bin/bash
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+caller=$PWD
+cd "$(dirname "$(readlink -f "$0")")"
+root=$PWD
+void=$root/.execute/djinn-void
+out=$void/build
+deps=$void/deps
+export NIL_SDK=${NIL_SDK:-"$root/.execute/djinn-runtime/nil-sdk"}
+export DIMENSION_DIR=${DIMENSION_DIR:-"$deps/dimension"}
+export NILWEB_SRC=${NILWEB_SRC:-"$deps/web/src"}
+export NILWEBVIEW_SRC=${NILWEBVIEW_SRC:-"$deps/webview/src"}
+export NILWEBVIEW_PROVIDER=${NILWEBVIEW_PROVIDER:-"$deps/provider/native/libnilwebview.so"}
+fail() { echo "Photon — $*" >&2; exit 1; }
+
+require_sdk() {
+  [[ -x $NIL_SDK/nilbuild && -x $NIL_SDK/nilinterpreter && -d $NIL_SDK/nilstd ]] ||
+    fail "Set NIL_SDK to a flat NIL SDK. See readme.md."
+}
+require_provider() {
+  [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
+    fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
+}
+build_photon() {
+  require_sdk
+  local module
+  for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
+      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/mount.matrix"; do
+    [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
+  done
+  mkdir -p "$out"
+  # Use a single local include root for nilbuild and the editor. No SDK edits.
+  local stage
+  stage=$(mktemp -d "$void/.imports.XXXXXXXX")
+  mkdir "$stage/anomalous"
+  cp "$DIMENSION_DIR/code/anomalous.application/open.ny" "$stage/anomalous/application.ny"
+  cp "$DIMENSION_DIR/code/anomalous.html/open.ny" "$stage/anomalous/html.ny"
+  cp -R "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" "$stage/"
+  if ! diff -qr "$stage" "$void/imports" >/dev/null 2>&1; then
+    if [[ -e $void/imports ]]; then mv -T "$void/imports" "$stage.old"; fi
+    mv -T "$stage" "$void/imports"
+    rm -rf -- "$stage.old"
+  else
+    rm -rf -- "$stage"
+  fi
+  if ! "$NIL_SDK/nilbuild" build --project nil.project.nildata --sdk "$NIL_SDK" \
+      --target all --no-bundle >"$out/compile.log" 2>&1; then
+    cat "$out/compile.log" >&2
+    exit 1
+  fi
+  [[ -s $out/photon.nil && -x $out/photon.native ]] || fail "Missing build output."
+  echo "Built Photon for the NIL VM and native Linux."
+}
+check_photon() {
+  build_photon
+  local suite
+  "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
+  for suite in model application; do
+    local args=()
+    if [[ $suite = application ]]; then args=(code/photon.nildata); fi
+    "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
+        -o "$out/$suite.nil" "tests/$suite.ny"
+    "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/$suite.nil" -- "${args[@]}"
+    "$NIL_SDK/nilassembler" -o "$out/$suite.o" "$out/$suite.nil"
+    "$NIL_SDK/nillinker" -o "$out/$suite.native" "$out/$suite.o"
+    "$out/$suite.native" "${args[@]}"
+  done
+}
+package_photon() {
+  local target=$1
+  if [[ $target != /* ]]; then target=$caller/$target; fi
+  [[ ! -e $target ]] || fail "Choose a new package directory."
+  require_provider
+  build_photon
+  mkdir "$target"
+  mkdir -p "$target/lib" "$target/share/licenses"
+  install -m755 scripts/launch.sh "$target/photon"
+  install -m755 "$out/photon.native" "$target/lib/photon"
+  install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
+  cp code/photon.nildata code/field.html "$target/share/"
+  cp readme.md notice.md contributors.md license version "$target/"
+  cp "$NIL_SDK/LICENSE" "$target/share/licenses/nil"
+  cp "$DIMENSION_DIR/license" "$target/share/licenses/dimension"
+  cp "$NILWEB_SRC/../LICENSE" "$target/share/licenses/web"
+  cp "$NILWEBVIEW_SRC/../LICENSE" "$target/share/licenses/webview"
+  echo "Launch $target/photon"
+}
+case ${1:-run} in
+  deps) exec sh scripts/dependencies.sh ;;
+  build) build_photon; exit ;;
+  check) check_photon; exit ;;
+  smoke) require_provider; check_photon; exec python3 tests/browser.py ;;
+  package) [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"; package_photon "$2"; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [ADDRESS] | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
+  vm) shift; route=vm ;;
+  run) if (( $# )); then shift; fi; route=native ;;
+  *) route=native ;;
+esac
+(( $# <= 1 )) || fail "Quote a search phrase or pass a single address."
+require_provider
+args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
+if [[ $route = vm ]]; then
+  require_sdk
+  [[ -s $out/photon.nil ]] || build_photon
+  exec "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/photon.nil" -- "${args[@]}"
+fi
+[[ -x $out/photon.native ]] || build_photon
+exec "$out/photon.native" "${args[@]}"

@@ -115,3 +115,7 @@ __pycache__/
 /.execute/djinn-runtime/pipeline/opencodesesh/
 __pycache__/
 *.pyc
+
+# Staged browser runtime and local toolchain
+/.execute/djinn-runtime/photon/
+/artifacts/

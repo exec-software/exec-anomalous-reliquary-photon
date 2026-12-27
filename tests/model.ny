@@ -22,7 +22,8 @@ end fn
 
 fn addresses() -> bool
   if not resolves("  example.org  ", "https://example.org") then return false end if
-  if not resolves("intranet", "https://intranet") then return false end if
+  if not resolves("photons", "https://html.duckduckgo.com/html/?q=photons") then return false end if
+  if not resolves("http://intranet", "http://intranet") then return false end if
   if not resolves("Example.org:8443/a?b=c#d", "https://Example.org:8443/a?b=c#d") then return false end if
   if not resolves("HTTP://example.org/a%20b", "http://example.org/a%20b") then return false end if
   if not resolves("https://localhost", "https://localhost") then return false end if
@@ -32,8 +33,8 @@ fn addresses() -> bool
   if not resolves("[::1]:9000/", "http://[::1]:9000/") then return false end if
   if not resolves("[2001:db8::1]/π", "https://[2001:db8::1]/π") then return false end if
   if not resolves("example.org/a@b?to=http://x", "https://example.org/a@b?to=http://x") then return false end if
-  if not resolves("ny & C++ #1", "https://duckduckgo.com/?q=ny%20%26%20C%2b%2b%20%231") then return false end if
-  if not resolves("π 100%?", "https://duckduckgo.com/?q=π%20100%25%3f") then return false end if
+  if not resolves("ny & C++ #1", "https://html.duckduckgo.com/html/?q=ny%20%26%20C%2b%2b%20%231") then return false end if
+  if not resolves("π 100%?", "https://html.duckduckgo.com/html/?q=π%20100%25%3f") then return false end if
   return true
 end fn
 

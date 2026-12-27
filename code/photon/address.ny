@@ -215,16 +215,23 @@ pub fn resolve_input(raw: text) -> Result<text, text>
   if value == "" then return Result.Error("Enter a web address or search terms.") end if
   let prefix = scheme_length(value)
   let space = index_of(value, " ") as i32
-  if prefix == 0 and space > 0 then
+  # Treat a single search word like a phrase. An explicit scheme can
+  # address a single-label intranet host without sending it to search.
+  let word = not contains(value, ".") and not contains(value, "/")
+    and not contains(value, ":") and not contains(value, "\\")
+    and not contains(value, "@") and to_lower(value) != "localhost"
+    and not starts_with(to_lower(value), "0x")
+  if prefix == 0 and (space > 0 or word) then
     # Never submit a mistaken scheme or a credential-bearing address as a query.
-    let first = value.substr(0, space)
+    let mut first = value
+    if space > 0 then first = value.substr(0, space) end if
     if contains(first, ":") or contains(first, "/") or contains(first, "\\") then
       return Result.Error("Check the address before searching.")
     end if
     if contains(authority_of(value), "@") then
       return Result.Error("Check the address before searching.")
     end if
-    let query = "https://duckduckgo.com/?q=" + nil.std.markup::escape_url_component(value)
+    let query = "https://html.duckduckgo.com/html/?q=" + nil.std.markup::escape_url_component(value)
     if query.len() > limit then return Result.Error(too_long) end if
     return Result.Ok(query)
   end if
