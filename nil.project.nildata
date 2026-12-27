@@ -1,0 +1,13 @@
+nildata 1
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+object
+  schema is "nil.project.v1"
+  name is "photon"
+  entry is "code/main.ny"
+  includePaths is an array
+    item is "code"
+    item is ".execute/djinn-void/imports"
+  end array
+  outputDirectory is ".execute/djinn-void/build"
+end object
