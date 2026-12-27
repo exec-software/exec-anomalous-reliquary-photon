@@ -29,7 +29,11 @@ addEventListener('click', () => {
 });
 if (location.pathname === '/p1') {
     document.addEventListener('visibilitychange', () => {
-        if (hits === 2) fetch(document.hidden ? '/away' : '/shown');
+        if (hits !== 2) return;
+        fetch(document.hidden ? '/away' : '/shown');
+        if (!document.hidden) {
+            addEventListener('mousemove', () => fetch('/interactive'), {once:true});
+        }
     });
     addEventListener('resize', function tiled() {
         if (innerWidth < 400) {
@@ -46,13 +50,13 @@ def exercise(edition, command, server):
     args = [*command, origin + "/p1"]
     seen = []
 
-    def expect(path, *, move=False):
+    def expect(path, *, pointer=None):
         deadline = time.monotonic() + 45
-        x = 590
         while app.poll() is None and time.monotonic() < deadline:
-            if move:
-                xdo("mousemove", "--window", window, str(x), "430")
-                x ^= 1
+            if pointer:
+                x, y = pointer
+                xdo("mousemove", "--window", window, str(x), str(y))
+                pointer = (x ^ 1, y)
             try:
                 actual = server.events.get(timeout=0.2)
             except Empty:
@@ -82,7 +86,7 @@ def exercise(edition, command, server):
             xdo("key", "Return")
         expect(path)
         expect("/ready" + path)
-        expect("/over" + path, move=True)
+        expect("/over" + path, pointer=(590, 430))
         xdo("click", "1")
         expect("/live" + path + "/1")
         xdo("mousemove", "--window", window, "440", "89")
@@ -124,6 +128,8 @@ def exercise(edition, command, server):
             open_panel(LIMIT + 1)
             xdo("key", "alt+1")
             expect("/shown")
+            # Visibility changes before the child starts receiving input.
+            expect("/interactive", pointer=(147, 217))
             click_tile(1, 3)
             xdo("key", "ctrl+q")
             if app.wait(timeout=30) != 0:
