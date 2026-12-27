@@ -1,23 +1,25 @@
 <!doctype html>
 <!-- Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
      SPDX-License-Identifier: MIT -->
-<html lang="en" class="lambda" data-lambda-theme="light">
+<html lang="en" class="lambda" data-lambda-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photon</title>
 <style>
-/* Antimatter Lambda roles. The controls and local field share one surface. */
+/* The trusted host and each trusted panel frame use these Lambda roles. */
 .lambda {
-  --field: #eeebe5; --edge: #cec9c0; --line: #96918a; --ink: #484440;
-  --display: #272522; --dim: #716d67; --accent: #9e3a30; --on: #faf6f3;
-  --wash: rgba(72,68,64,.065); --rule: rgba(72,68,64,.21); color-scheme: light;
+  --field:#292725; --edge:#201e1d; --bar:#242321; --shelf:#302e2b;
+  --ink:#e1ded9; --display:#faf7f2; --dim:#aca8a1; --line:#837e76;
+  --accent:#ed7c62; --on:#211d1b; --rule:#494642; --wash:#ffffff0d;
+  --pin:#b3a59630; --paper:#1c1b1a; color-scheme:dark;
 }
-.lambda[data-lambda-theme=dark] {
-  --field: #2a2826; --edge: #1c1a18; --line: #78746e; --ink: #e8e5e0;
-  --display: #fffaf8; --dim: #b0aca5; --accent: #e57159; --on: #1c1a18;
-  --wash: rgba(232,229,224,.08); --rule: rgba(232,229,224,.23); color-scheme: dark;
+.lambda[data-lambda-theme=light] {
+  --field:#eeebe5; --edge:#d8d3cb; --bar:#f3f0eb; --shelf:#e6e2dc;
+  --ink:#484440; --display:#272522; --dim:#69645e; --line:#96918a;
+  --accent:#9e3a30; --on:#fffaf7; --rule:#cdc8c0; --wash:#4844400e;
+  --pin:#63534436; --paper:#e3ded6; color-scheme:light;
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -36,33 +38,77 @@ input::placeholder { color: var(--dim); opacity: 1 }
 ::selection { background: var(--accent); color: var(--on) }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4;
   stroke-linecap: square; stroke-linejoin: miter; flex: none }
-#bar, #tabs, #notice { display: flex; align-items: center; flex: none; border-bottom: 1px solid var(--rule) }
-#bar { padding: 0 10px; height: 42px; gap: 4px }
-#home { color: var(--accent); margin-right: 5px }
-#home svg { width: 23px; height: 23px }
-.rule { height: 16px; width: 1px; margin: 0 5px; background: var(--rule) }
-#location { margin: 0 8px; flex: 1; display: flex; min-width: 0; align-items: center; height: 29px;
-  gap: 2px; padding-left: 9px; background: var(--wash); border-bottom: 1px solid transparent }
-#location:focus-within { border-bottom-color: var(--accent) }
-#location>svg { width: 14px; color: var(--dim) }
-#address { font-size: 14px }
-#confirm { color: var(--accent); font-size: 12px; padding-left: 4px }
-#new { padding: 0 8px; font-size: 13px }
-#tabs { height: 32px; padding: 0 12px; gap: 5px; background: var(--wash) }
-.tab { height: 100%; min-width: 0; flex: 0 1 210px; display: flex; align-items: center;
-  border-top: 2px solid transparent }
-.tab.selected { color: var(--display); background: var(--field); border-top-color: var(--accent) }
-.tab.paired { border-top-color: var(--line) }
-#pair[aria-pressed=true] { color: var(--accent); background: var(--wash) }
-.tab button:first-child { justify-content: flex-start; flex: 1; min-width: 0; font-size: 13px; padding: 0 8px }
-.tab span,#destination { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.tab button:last-child svg { width: 13px }
-#notice { padding: 0 14px; height: 38px; gap: 12px; font-size: 13px }
-#notice span { flex: none; font-weight: 700; color: var(--accent) }
-#destination { flex: 1; font-family: monospace; direction: ltr; unicode-bidi: isolate; user-select: text }
-#notice button { padding: 0 8px }
-#follow, #retry { background: var(--ink); color: var(--field); padding: 0 15px }
-#follow:hover, #retry:hover { background: var(--accent); color: var(--on) }
+body { opacity:0 }
+body.live { opacity:1 }
+body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,transparent .95px) 0 0 / 22px 22px,var(--paper) }
+#desktop { display:flex; flex-direction:column; height:100% }
+#strip,#bar,#footbar,#rail,#notice,.group,.mid,.tab,.line,.tools { display:flex; align-items:center; flex:none }
+#strip,#bar,#footbar,#notice { background:var(--bar); border-bottom:1px solid var(--rule) }
+#strip { padding:0 12px; justify-content:space-between; height:40px; gap:10px }
+#brand { display:flex; align-items:center; gap:9px; min-width:146px; letter-spacing:-.4px; font-size:17px; color:var(--display) }
+#brand svg { width:25px; height:25px; color:var(--accent) }
+.rule { height:16px; width:1px; margin:0 6px; background:var(--rule); flex:none }
+.tools { gap:4px }
+#strip .tools { justify-content:flex-end; min-width:146px }
+.mid,#tabs { min-width:0; display:flex; align-items:center; height:100% }
+.mid { gap:5px; flex:0 1 auto }
+#tabs { overflow-x:auto; scrollbar-width:none; gap:2px }
+.tab { border-bottom:2px solid transparent; padding:1px 6px 0 14px; height:100%; gap:6px; cursor:pointer }
+.tab.sel { color:var(--display); border-color:var(--accent); background:var(--wash) }
+.tab button:first-child { font-size:13px; font-weight:500; max-width:165px; min-width:56px; justify-content:flex-start }
+.tab button span,.entry span,.title,#destination,.long { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.tab button { color:inherit }
+.tab .count { font:11px monospace; color:var(--dim); border-left:1px solid var(--line); padding-left:8px; flex:none }
+.tab.sel button[aria-pressed=true] { color:var(--display) }
+.tab button.rename { min-width:20px; width:20px; color:var(--dim) }
+.tab button.rename svg { width:13px }
+#rename { width:min(200px,40vw); font:inherit; border-bottom:1px solid var(--accent); height:29px }
+#bar { height:44px; gap:4px; padding:0 10px; background:var(--field) }
+#location { flex:1; margin:0 8px; display:flex; min-width:0; align-items:center; height:30px;
+  gap:2px; padding-left:9px; background:var(--wash); border-bottom:1px solid transparent }
+#location:focus-within { border-color:var(--accent) }
+#location>svg { width:14px; color:var(--dim) }
+#confirm { color:var(--accent); font-size:12px }
+#new { margin-left:3px; padding:0 10px; gap:6px; font-size:13px; color:var(--display) }
+#new svg,button[aria-pressed=true] { color:var(--accent) }
+#footbar { height:28px; padding:0 12px; border-top:1px solid var(--rule); border-bottom:0; gap:12px; font-size:12px }
+#footbar button { height:25px; font-size:12px; padding:0 7px }
+#footbar svg { width:14px; height:14px }
+#rail { min-width:0; gap:4px; overflow-x:auto; scrollbar-width:none; flex:1 }
+.entry { max-width:175px; min-width:50px; gap:7px; color:var(--dim) }
+.entry::before { content:''; border:1px solid currentColor; width:6px; height:6px; flex:none }
+.entry.selected { color:var(--display); background:var(--wash) }
+.entry.selected::before { background:var(--accent); border-color:var(--accent) }
+#message { color:var(--dim); font-size:12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:58% }
+#message.note { color:var(--accent); flex:none; max-width:72% }
+#footbar:has(.note) #rail { min-width:0 }
+@media(max-width:720px) {
+  #footbar:has(.note) #rail, #footbar:has(.note) #total {display:none}
+  #message.note {max-width:calc(100% - 46px)}
+}
+#ground { flex:1; display:grid; place-items:center; min-height:0 }
+#empty { display:grid; justify-items:center; gap:16px }
+#empty>svg { width:52px; height:52px; color:var(--accent) }
+#empty h2 { font-size:28px; font-weight:400; margin:0; letter-spacing:-.03em }
+#notice { padding:0 14px; height:38px; gap:12px; font-size:13px }
+#notice span { flex:none; font-weight:600; color:var(--accent) }
+#destination { flex:1; font-family:monospace; direction:ltr; unicode-bidi:isolate; user-select:text }
+#notice button { padding:0 8px }
+#follow,#retry,.primary { background:var(--ink); color:var(--field); padding:0 15px }
+#follow:hover,#retry:hover,.primary:hover:enabled { background:var(--accent); color:var(--on) }
+#panel { position:relative; display:flex; flex-direction:column; height:100%; background:var(--field); box-shadow:inset 0 0 0 1px var(--line) }
+#panel.chosen { box-shadow:inset 0 0 0 1px var(--accent) }
+#caption { height:30px; padding:0 5px 0 9px; gap:7px; display:flex; align-items:center; flex:none; background:var(--wash); cursor:grab; touch-action:none }
+#caption:active { cursor:grabbing }
+#caption svg { width:14px; height:14px }
+#caption>svg { width:16px; height:16px; color:var(--dim) }
+.chosen #caption>svg { color:var(--accent) }
+#caption button { height:24px; min-width:23px }
+.title { flex:1; font-size:13px }
+#corner,#leftcorner { position:absolute; bottom:0; right:0; width:21px; height:10px; cursor:nwse-resize; touch-action:none; color:var(--line) }
+#leftcorner { left:0; right:auto; transform:scaleX(-1); cursor:nesw-resize }
+#panel::after { content:''; width:30px; height:1px; background:var(--rule); position:absolute; bottom:4px; left:calc(50% - 15px) }
+#panel main { margin:0 3px 10px }
 main { flex: 1; display: grid; place-items: center; min-height: 0; position: relative; overflow: auto;
   background: radial-gradient(ellipse at 50% 43%, var(--field) 38%, color-mix(in srgb,var(--edge) 45%,var(--field)) 120%) }
 #start { display: flex; flex-direction: column; align-items: center; width: min(568px,85%); padding: 12px 0 9vh }
@@ -93,8 +139,38 @@ h1 { margin: 10px 0 40px; font-size: 52px; line-height: 1; font-weight: 400; let
 body.loading #result>svg { animation: spin 2.5s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
 @media(prefers-reduced-motion: reduce) { body.loading #result>svg { animation: none } }
-@media(max-height: 570px) { #mark { height: 72px } h1 { margin-bottom: 18px; font-size: 40px } #foot { display:none } #start { padding-bottom: 20px } }
-@media(max-width: 590px) { #new span,#foot span:first-child { display:none } #links { gap: 5px } #new { padding:0 } #bar { padding:0 4px; gap:0 } #location { margin:0 4px } }
+#start { padding-bottom:4vh }
+#foot { font-size:11px }
+#links { flex-wrap:nowrap }
+#overlay { width:100%; height:100%; overflow:auto; padding:5vh max(20px,calc(50% - 368px)); background:var(--field) }
+#overlay h2 { font-size:29px; letter-spacing:-.03em; font-weight:400; margin:0; flex:1 }
+#overlay h3 { font-size:14px; color:var(--accent); margin:22px 0 6px }
+#overlay p { color:var(--dim); line-height:1.55 }
+.line { gap:12px; padding:8px 0; border-bottom:1px solid var(--rule) }
+.line .long { flex:1; text-align:left; display:block; padding:5px 0 }
+.line select { background:var(--bar); color:var(--ink); border:1px solid var(--rule); font:inherit; height:28px; max-width:30% }
+.actions { display:flex; flex-wrap:wrap; gap:12px; margin:24px 0 }
+.actions button { padding:0 12px; height:33px; background:var(--wash) }
+.actions button.primary { background:var(--ink) }
+.actions button:hover { color:var(--accent) }
+.actions .primary:hover { background:var(--accent); color:var(--on) }
+@media(max-height:500px),(max-width:590px) {
+  #mark { height:64px } h1 { margin:6px 0 16px; font-size:36px }
+  #foot,#links button:last-child,#new span,#brand span { display:none }
+  #start { padding-bottom:12px } #links { gap:5px; margin-top:10px }
+  #links button { font-size:12px } #search input {font-size:15px}
+}
+@media(max-width:720px) {
+  #brand,#strip .tools {min-width:0} #strip {gap:6px; padding:0 6px}
+  #brand span,#new span,#tile,#bar .rule,#message:not(.note) {display:none}
+  #new {padding:0} #bar {gap:1px;padding:0 3px} #location {margin:0 3px}
+}
+@media(max-width:400px),(max-height:270px) {
+  #mark,#links {display:none} h1{font-size:25px}
+  #search {gap:0; height:34px} #search input {font-size:13px}
+  #result {padding:8px} #result h2 {font-size:18px; margin:5px 0}
+  #result>svg {display:none} #result p {margin-bottom:8px}
+}
 </style>
 </head>
 <body>
@@ -105,30 +181,71 @@ body.loading #result>svg { animation: spin 2.5s linear infinite }
     <symbol id="cross" viewBox="0 0 20 20"><path d="M5 5L15 15M15 5L5 15"/></symbol>
     <symbol id="glass" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.8"/><path d="M13 13L18 18"/></symbol>
     <symbol id="globe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/><path d="M2 10H18"/></symbol>
+    <symbol id="plus" viewBox="0 0 20 20"><path d="M10 3V17M3 10H17"/></symbol>
+    <symbol id="expand" viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></symbol>
+    <symbol id="layout" viewBox="0 0 20 20"><path d="M2 3h16v14H2zM10 3v14M10 10h8"/></symbol>
+    <symbol id="pen" viewBox="0 0 20 20"><path d="m3 13 10-10 4 4L7 17H3ZM11 5l4 4"/></symbol>
+    <symbol id="layers" viewBox="0 0 20 20"><path d="M2 6 10 2l8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></symbol>
   </defs>
 </svg>
-<nav id="tabs" aria-label="Open tabs" hidden></nav>
-<header id="bar">
-  <button id="home" data-action="home" title="Photon home (Ctrl+H)" aria-label="Home"><svg><use href="#photon"/></svg></button>
-  <div class="rule"></div>
+<div id="desktop" hidden>
+  <header id="strip">
+    <div id="brand"><svg><use href="#photon"/></svg><span>Photon</span></div>
+    <div class="mid">
+      <nav id="tabs" aria-label="Workspaces"></nav>
+      <form id="renameForm" hidden><input id="rename" autocomplete="off" maxlength="64" aria-label="Workspace name"></form>
+      <button data-action="desk-new" title="New workspace (Ctrl+N)" aria-label="New workspace"><svg><use href="#plus"/></svg></button>
+    </div>
+    <div class="tools">
+      <button data-action="load" title="Open session (Ctrl+O)" aria-label="Open session"><svg viewBox="0 0 20 20"><path d="M2 16V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/></svg></button>
+      <button data-action="save" title="Save session with page addresses (Ctrl+S)" aria-label="Save session"><svg viewBox="0 0 20 20"><path d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-5h8v5"/></svg></button>
+      <div class="rule"></div>
+      <button id="mode" data-action="theme" title="Switch to light theme" aria-label="Switch theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 0 0 15Z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+  <nav id="bar" aria-label="Page navigation">
   <button id="back" data-action="back" title="Back" aria-label="Back" disabled><svg style="transform:rotate(180deg)"><use href="#arrow"/></svg></button>
   <button id="forward" data-action="forward" title="Forward" aria-label="Forward" disabled><svg><use href="#arrow"/></svg></button>
   <button id="reload" data-action="reload" title="Reload (Ctrl+R)" aria-label="Reload" disabled><svg viewBox="0 0 20 20"><path d="M16.5 8a7 7 0 1 0 0 4M16.5 3v5h-5"/></svg></button>
   <button id="stop" data-action="stop" title="Stop loading" aria-label="Stop loading" hidden><svg><use href="#cross"/></svg></button>
+  <button id="home" data-action="home" title="Home (Ctrl+H)" aria-label="Home"><svg viewBox="0 0 20 20"><path d="M2 9l8-7 8 7m-14-1v9h4v-5h4v5h4V8"/></svg></button>
   <form id="location"><svg><use href="#globe"/></svg>
     <span id="confirm" title="Ask before opening a requested address" hidden>Confirm</span>
     <input id="address" placeholder="Search or enter an address" aria-label="Address" spellcheck="false" autocomplete="off" dir="ltr">
     <button aria-label="Go" title="Go"><svg><use href="#arrow"/></svg></button>
   </form>
   <button id="pair" data-action="pair" aria-pressed="false" title="Side by side (Ctrl+Shift+S)" aria-label="Side by side"><svg viewBox="0 0 20 20"><path d="M2 3.5h16v13H2ZM10 4v12"/></svg></button>
-  <button id="new" data-action="new" title="New tab (Ctrl+T)" aria-label="New tab"><svg viewBox="0 0 20 20"><path d="M10 3V17M3 10H17"/></svg><span>New tab</span></button>
+  <button id="tile" data-action="tile" title="Tile all panels (Ctrl+Shift+T)" aria-label="Tile panels"><svg><use href="#layout"/></svg></button>
+  <button id="stage" data-action="stage" title="Stage selected panel (Ctrl+Shift+F)" aria-label="Stage"><svg><use href="#expand"/></svg></button>
   <div class="rule"></div>
-  <button id="mode" aria-label="Switch theme" title="Switch theme"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 0 0 15Z" fill="currentColor"/></svg></button>
-</header>
+  <button id="new" data-action="new" title="New panel (Ctrl+T)" aria-label="New panel"><svg><use href="#plus"/></svg><span>New panel</span></button>
+  </nav>
 <div id="notice" role="status" hidden>
-  <span id="message"></span><div id="destination"></div>
+  <span id="warning"></span><div id="destination"></div>
   <button id="follow">Open</button><button data-action="dismiss" title="Dismiss" aria-label="Dismiss"><svg><use href="#cross"/></svg></button>
 </div>
+
+  <div id="ground">
+    <section id="empty" hidden>
+      <svg><use href="#photon"/></svg><h2>Empty workspace</h2>
+      <button class="primary" data-action="new"><svg><use href="#plus"/></svg>New panel</button>
+    </section>
+    <section id="overlay" hidden></section>
+  </div>
+  <footer id="footbar">
+    <button data-action="overview" title="Workspaces and panels (Ctrl+E)"><svg><use href="#layers"/></svg><span id="total"></span></button>
+    <nav id="rail" aria-label="Panels in this workspace"></nav>
+    <span id="message" role="status"></span>
+  </footer>
+</div>
+<section id="panel" hidden>
+  <div id="caption" title="Drag to move · Double-click to toggle Stage">
+    <svg viewBox="0 0 18 18"><path stroke-width="2.6" stroke-dasharray="0 5" d="M5 4v11M11 4v11"/></svg>
+    <span class="title" id="title"></span>
+    <button id="fold" title="Roll up" aria-label="Roll up"><svg viewBox="0 0 20 20"><path d="M4 14h12"/></svg></button>
+    <button id="full" title="Stage panel" aria-label="Stage panel"><svg><use href="#expand"/></svg></button>
+    <button id="close" title="Close panel" aria-label="Close panel"><svg><use href="#cross"/></svg></button>
+  </div>
 <main id="field">
   <section id="start">
     <svg id="mark" viewBox="0 0 164 118" aria-hidden="true">
@@ -160,110 +277,321 @@ body.loading #result>svg { animation: spin 2.5s linear infinite }
     <button data-action="home">Home</button><button id="retry" data-action="reload">Try again</button>
   </section>
   <footer id="foot"><span><svg><use href="#glass"/></svg>Search with DuckDuckGo</span>
-    <span>Session history stays in memory</span></footer>
+    <span>History stays in memory</span></footer>
 </main>
+  <svg id="corner" viewBox="0 0 21 10"><path d="M11 8l6-6M16 8l1-1"/></svg>
+  <svg id="leftcorner" viewBox="0 0 21 10"><path d="M11 8l6-6M16 8l1-1"/></svg>
+</section>
 <script>
 'use strict';
 const el = id => document.getElementById(id);
-const send = command => window.nilwebview.post(command);
-let selected = -1, address = '', pending = '';
-function title(url) {
-  if (!url) return 'New tab';
-  try { return new URL(url).host } catch { return url }
+let current, draft = null, drag = null, selected = -1, address = '', tabKey = '', railKey = '', overlayKey = '';
+function send(command, state=current) {
+  if (state) window.nilwebview.post(state.epoch + '|' + (state.id || state.active) + '|' + command);
 }
-function drawTabs(tabs, active, pair) {
+function title(url) {
+  if (!url) return 'Start page';
+  try {
+    const page = new URL(url);
+    if (page.pathname === '/') return page.host;
+    const leaf = page.pathname.split('/').filter(Boolean).pop();
+    return leaf ? page.host + '  /  ' + leaf : page.host;
+  } catch { return url }
+}
+function add(parent, tag, text, cls) {
+  const item = document.createElement(tag);
+  if (cls) item.className = cls;
+  if (text) item.textContent = text;
+  parent.append(item);
+  return item;
+}
+function key(parent, name, action, cls) {
+  const button = add(parent,'button',name,cls);
+  button.type = 'button';
+  if (typeof action === 'string') button.dataset.action = action;
+  else button.onclick = action;
+  return button;
+}
+function endRename() {
+  draft = null;
+  el('renameForm').hidden = true;
+  el('tabs').hidden = false;
+}
+function rename() {
+  const tab = current.tabs.find(t => t[0] === current.desk);
+  draft = current;
+  el('tabs').hidden = true;
+  el('renameForm').hidden = false;
+  el('rename').value = tab[1];
+  el('rename').focus();
+  el('rename').select();
+}
+el('renameForm').onsubmit = event => {
+  event.preventDefault();
+  if (draft) send('rename ' + el('rename').value, draft);
+  endRename();
+};
+el('rename').onblur = endRename;
+function tabs(state) {
+  const id = JSON.stringify([state.tabs, state.desk]);
+  if (tabKey === id) return;
+  tabKey = id;
+  endRename();
   const row = el('tabs');
-  row.hidden = tabs.length < 2;
   row.replaceChildren();
-  if (row.hidden) return;
-  tabs.forEach(([id, url, loading, requested], i) => {
-    const tab = document.createElement('div');
-    tab.className = 'tab' + (i === active ? ' selected' : id === pair ? ' paired' : '');
-    const label = document.createElement('button');
-    const name = document.createElement('span');
-    name.textContent = (loading ? '… ' : requested ? '↗ ' : '') + title(url);
-    label.title = url || 'New tab';
-    label.dataset.action = 'pick ' + id;
-    label.setAttribute('aria-pressed', String(i === active));
-    label.append(name);
-    const close = document.createElement('button');
-    close.title = 'Close ' + title(url);
-    close.setAttribute('aria-label', close.title);
-    close.dataset.action = 'drop ' + id;
-    close.innerHTML = '<svg><use href="#cross"/></svg>';
-    tab.append(label, close);
-    row.append(tab);
+  state.tabs.forEach(([uid, name, count], index) => {
+    const active = uid === state.desk;
+    const tab = add(row,'div','',active ? 'tab sel':'tab');
+    const pick = key(tab,'','desk ' + uid);
+    pick.title = name + ' (Alt+' + (index + 1) % 10 + ')';
+    pick.setAttribute('aria-pressed', String(active));
+    add(pick,'span',name);
+    add(pick,'span',String(count),'count').title = count + (count === 1 ? ' panel' : ' panels');
+    if (active) {
+      pick.ondblclick = rename;
+      const edit = key(tab,'',rename,'rename');
+      edit.title = 'Rename workspace';
+      edit.setAttribute('aria-label',edit.title);
+      edit.innerHTML = '<svg><use href="#pen"/></svg>';
+      tab.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
   });
 }
-function photon(state) {
-  const [id, url, busy] = state.tabs[state.active];
-  const changed = id !== selected || url !== address;
-  const editing = id === selected && document.activeElement === el('address') && el('address').value !== address;
+function rail(state) {
+  const id = JSON.stringify([state.panels,state.active]);
+  if (railKey === id) return;
+  railKey = id;
+  const row = el('rail');
+  row.replaceChildren();
+  for (const [uid,url,folded,loading,requested] of state.panels) {
+    const button = key(row,'','pick '+uid,'entry' + (uid===state.active ? ' selected':''));
+    button.title = url || 'Start page';
+    add(button,'span',(folded ? '▴ ' : loading ? '… ' : requested ? '↗ ' : '') + title(url));
+    if (uid === state.active) button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  el('total').textContent = state.panels.length + (state.panels.length === 1 ? ' panel' : ' panels');
+}
+function overlay(state) {
+  const area = el('overlay');
+  area.hidden = !state.overlay;
+  const id = JSON.stringify([state.overlay, state.desk, state.tabs, state.panels, state.preview]);
+  if (!state.overlay || id === overlayKey) {
+    if (!state.overlay) overlayKey = '';
+    return;
+  }
+  overlayKey = id;
+  area.replaceChildren();
+  const head = add(area,'div','','line');
+  const names = {overview:'Workspaces & panels', 'confirm-close':'Close workspace?',restore:'Open session?'};
+  add(head,'h2',names[state.overlay]);
+  key(head,'Cancel','cancel');
+  const name = state.tabs.find(t => t[0] === state.desk)[1];
+  if (state.overlay === 'confirm-close') {
+    add(area,'p','Close all panels in “' + name + '”? Unsaved changes on these pages will be lost.');
+    key(area,'Close workspace','desk-close','primary');
+    return;
+  }
+  if (state.overlay === 'restore') {
+    add(area,'p','Opening this session will replace all current workspaces and visit the addresses below. Unsaved changes will be lost.');
+    for (const desk of state.preview.desks) {
+      add(area,'h3',desk.title);
+      for (const panel of desk.panels) {
+        const url = add(area,'div',panel.url || 'Start page','line');
+        url.style.overflowWrap = 'anywhere';
+      }
+    }
+    const buttons = add(area,'div','','actions');
+    key(buttons,'Open session','accept','primary');
+    key(buttons,'Keep current workspaces','cancel');
+    return;
+  }
+  add(area,'h3',name);
+  for (const [uid,url,folded] of [...state.panels].reverse()) {
+    const line = add(area,'div','','line');
+    key(line,url || 'Start page','pick ' + uid,'long').title = url;
+    if (state.tabs.length > 1) {
+      const select = add(line,'select');
+      select.setAttribute('aria-label','Move ' + title(url) + ' to workspace');
+      add(select,'option','Move to…').value = '';
+      for (const [desk,name] of state.tabs) if (desk !== state.desk)
+        add(select,'option',name).value = desk;
+      select.onchange = () => { if (select.value) send('send ' + uid + ' ' + select.value) };
+    }
+    key(line,folded?'Unroll':'Roll up','fold ' + uid);
+    key(line,'Close','drop ' + uid);
+  }
+  const buttons = add(area,'div','','actions');
+  key(buttons,'New panel','new','primary');
+  key(buttons,'New workspace','desk-new');
+  key(buttons,'Rename workspace',rename);
+  key(buttons,'Close workspace','confirm-close');
+  add(area,'h3','Sessions');
+  add(area,'p','Save workspace names, positions, theme and current page addresses as plain text. Links may contain private information. Cookies, form contents and browsing history stay out of the file.');
+  const files = add(area,'div','','actions');
+  key(files,'Save session…','save');
+  key(files,'Open session…','load');
+}
+function desktop(state) {
+  const page = state.panels.find(p => p[0] === state.active) || [0,'',false,false];
+  const [id, url, folded, busy] = page;
+  const editing = id===selected && document.activeElement===el('address') && el('address').value!==address;
+  if (!editing && (id!==selected || url!==address)) el('address').value = url;
   selected = id;
   address = url;
-  pending = state.request;
-  el('confirm').hidden = !state.confirm;
-  drawTabs(state.tabs, state.active, state.pair);
-  el('pair').setAttribute('aria-pressed', String(state.pair !== 0));
-  el('pair').disabled = !state.pair && (!url || state.tabs.length < 2 || busy || !!state.problem);
-  el('pair').title = state.pair ? 'Leave side by side' : 'View two open pages side by side (Ctrl+Shift+S)';
+  tabs(state);
+  rail(state);
+  overlay(state);
+  el('empty').hidden = !!state.overlay || !!state.panels.length;
+  el('mode').title = state.light ? 'Switch to dark theme' : 'Switch to light theme';
   el('back').disabled = !state.back;
   el('forward').disabled = !state.forward;
+  el('home').disabled = !url;
   el('reload').disabled = !url;
   el('reload').hidden = busy;
   el('stop').hidden = !busy;
-  if (changed) {
-    if (!editing) el('address').value = url;
+  el('pair').disabled = state.panels.length < 2;
+  el('pair').setAttribute('aria-pressed',String(!!state.pair));
+  el('stage').setAttribute('aria-pressed',String(!!state.stage && !state.pair));
+  el('stage').disabled = el('tile').disabled = !state.panels.length;
+  el('confirm').hidden = !state.confirm;
+  el('notice').hidden = !state.request && !state.warning;
+  el('warning').textContent = state.request ? 'Open this address?' : 'Photon';
+  el('destination').textContent = el('destination').title = state.request || state.warning || '';
+  el('follow').hidden = !state.request;
+  el('follow').disabled = busy;
+  el('message').classList.toggle('note', !!state.note);
+  el('message').title = state.note;
+  el('message').textContent = state.note || (state.stage ? 'Esc   Return to desktop' : 'Free desktop');
+  if (state.focus) {
+    endRename();
+    el('address').focus();
+    el('address').select();
+  }
+}
+function panel(state) {
+  const label = title(state.url);
+  el('panel').classList.toggle('chosen',state.active===state.id);
+  el('title').textContent = label;
+  el('title').title = state.url || label;
+  el('fold').title = state.folded ? 'Unroll panel' : 'Roll up panel';
+  el('full').title = state.stage===state.id && !state.pair ? 'Return to desktop' : 'Stage panel';
+  el('leftcorner').hidden = el('corner').hidden = !!state.stage || state.folded;
+  el('field').hidden = state.folded || (!!state.url && !state.waiting && !state.problem);
+  el('start').hidden = el('foot').hidden = !!state.url;
+  el('result').hidden = !state.url;
+  el('status').textContent = state.waiting ? 'Opening ' + label : 'Page unavailable';
+  el('detail').textContent = state.waiting ? '' : state.problem;
+  el('retry').hidden = state.waiting;
+  document.body.classList.toggle('loading',state.waiting);
+  if (state.url) el('query').value = '';
+}
+function photon(state) {
+  if (drag && drag.state.epoch !== state.epoch) drag = null;
+  if (current && state.reset !== current.reset) {
+    endRename();
+    selected = -1;
     el('query').value = '';
   }
-  el('notice').hidden = !pending && !state.warning;
-  el('destination').textContent = pending || state.warning;
-  el('destination').title = pending || state.warning;
-  el('message').textContent = pending ? 'Open this address?' : 'Photon';
-  el('follow').hidden = !pending;
-  el('follow').disabled = busy;
-  el('field').hidden = !!url && !state.cover && !state.problem;
-  el('start').hidden = el('foot').hidden = !!url;
-  el('result').hidden = !url;
-  el('status').textContent = busy ? 'Opening ' + title(url) : 'Page unavailable';
-  el('detail').textContent = busy ? '' : state.problem;
-  el('retry').hidden = busy;
-  document.body.classList.toggle('loading', busy);
-  if (state.focus) {
-    const input = url ? el('address') : el('query');
-    input.focus();
-    input.select();
+  current = state;
+  if (drag && drag.sent === [state.id, ...state.rect].join(' ')) {
+    drag.sent = '';
+    preview();
   }
+  document.documentElement.dataset.lambdaTheme = state.light ? 'light':'dark';
+  document.body.classList.toggle('desktop',!state.id);
+  el('desktop').hidden = !!state.id;
+  el('panel').hidden = !state.id;
+  if (state.id) panel(state); else desktop(state);
+  document.body.classList.add('live');
   return true;
 }
-for (const [form, input] of [['location','address'], ['search','query']]) {
-  el(form).addEventListener('submit', event => {
+for (const [form,input] of [['location','address'],['search','query']]) {
+  el(form).onsubmit = event => {
     event.preventDefault();
     const value = el(input).value;
     el(input).blur();
     send('open ' + value);
-  });
+  };
 }
+el('address').onfocus = e => e.target.select();
+el('address').onblur = () => { el('address').value = address };
+el('location').querySelector('button').onmousedown = event => event.preventDefault();
 document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (button) send(button.dataset.action);
 });
-el('follow').onclick = () => send('follow ' + pending);
-el('address').onfocus = event => event.target.select();
-el('address').onblur = () => { el('address').value = address };
-el('location').querySelector('button').onmousedown = event => event.preventDefault();
-el('mode').onclick = () => {
-  const root = document.documentElement;
-  root.dataset.lambdaTheme = root.dataset.lambdaTheme === 'light' ? 'dark' : 'light';
+el('follow').onclick = () => send('follow ' + current.request);
+el('fold').onclick = () => send('fold ' + current.id);
+el('full').onclick = () => send('stage ' + current.id);
+el('close').onclick = () => send('drop ' + current.id);
+el('caption').ondblclick = event => {
+  if (!event.target.closest('button')) send('stage ' + current.id);
 };
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+el('panel').addEventListener('pointerdown', event => {
+  if (event.button !== 0 || event.target.closest('button')) return;
+  if (current.id !== current.active && !current.folded) send('pick ' + current.id);
+  const grip = event.target.closest('#caption,#corner,#leftcorner');
+  if (current.stage || !grip) return;
+  event.preventDefault();
+  grip.setPointerCapture(event.pointerId);
+  drag = {state:current, grip:grip.id, pointer:event.pointerId,
+    x:event.screenX, y:event.screenY, last:'', sent:''};
+});
+// The projected rectangle acknowledges a preview. Bound the queue to one
+// preview in flight, keep the newest pointer position and always send release.
+function preview() {
+  if (drag.sent || drag.last === [current.id, ...current.rect].join(' ')) return;
+  drag.sent = drag.last;
+  send('preview ' + drag.sent, drag.state);
+}
+function move(event) {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  const {id,rect,field} = drag.state;
+  let [x,y,w,h] = rect;
+  const dx = Math.round(1000*(event.screenX-drag.x)/field[0]);
+  const dy = Math.round(1000*(event.screenY-drag.y)/field[1]);
+  if (dx === 0 && dy === 0 && !drag.last) return;
+  if (drag.grip === 'caption') {
+    x = clamp(x+dx,0,1000-w);
+    y = clamp(y+dy,0,1000-h);
+  } else {
+    if (drag.grip === 'leftcorner') {
+      const right = x+w;
+      x = clamp(x+dx,0,right-180);
+      w = right-x;
+    } else w = clamp(w+dx,180,1000-x);
+    h = clamp(h+dy,140,1000-y);
+  }
+  const command = [id,x,y,w,h].join(' ');
+  if (event.type === 'pointerup') {
+    send('move ' + command, drag.state);
+    return;
+  }
+  drag.last = command;
+  preview();
+}
+document.addEventListener('pointermove',move);
+document.addEventListener('pointerup',event => {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  move(event);
+  drag = null;
+});
+function cancelDrag(event) {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  send('undo-drag', drag.state);
+  drag = null;
+}
+document.addEventListener('pointercancel',cancelDrag);
+document.addEventListener('lostpointercapture',cancelDrag);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
+    endRename();
     el('address').value = address;
-    send(document.body.classList.contains('loading') ? 'stop' : 'dismiss');
   }
-  if (event.altKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+  if (event.altKey && !event.shiftKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
     event.preventDefault();
-    send(event.key === 'ArrowLeft' ? 'back' : 'forward');
+    send(event.key === 'ArrowLeft' ? 'back':'forward');
   }
 });
 </script>

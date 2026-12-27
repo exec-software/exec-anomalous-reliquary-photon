@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Exercise both Linux editions with real input and an offline HTTP fixture."""
 
+import argparse
 import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,11 +57,41 @@ onresize = () => {
 };
 </script>"""
 
+# Separate targets prevent a late pointer event on the departing workspace
+# from counting as input on the arriving one. Counts live only in the DOM.
+WORKSPACE = b"""<button>Remember this click</button>
+<script>
+const path = location.pathname;
+const button = document.querySelector('button');
+button.style.cssText = 'position:fixed;top:10%;width:40%;height:80%;' +
+    (path === '/west' ? 'left:0' : 'right:0');
+let count = 0, width = 0, reported = false;
+const narrower = () => innerWidth > 0 && innerWidth < width - 80;
+// WebKit reports the real visibility change after each workspace switch.
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && count === 1 && path === '/west') fetch('/away');
+    if (!document.hidden && count) fetch('/shown' + path);
+});
+button.onmouseenter = () => fetch('/over' + path);
+button.onclick = () => {
+    if (!count) width = innerWidth;
+    fetch('/live' + path + '/' + (++count) + (narrower() ? '/small' : '/large'));
+};
+onresize = () => {
+    if (path === '/west' && count === 2 && !reported && narrower()) {
+        reported = true;
+        fetch('/resized');
+    }
+};
+</script>"""
+
 PAGES = {
     "/one": b"First",
     "/two": LINK,
     "/three": b"Third",
-    "/other": b"Other tab",
+    "/other": b"Other panel",
+    "/west": WORKSPACE,
+    "/east": WORKSPACE,
     "/slow": b'<p>Still loading</p><img src="/held-image" alt="">',
     "/landing": b'<iframe src="/frame"></iframe>',
     "/frame": b'<p id="child">Child document</p>',
@@ -115,13 +147,12 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 def xdo(*args):
-    return subprocess.check_output(["xdotool", *args], text=True, timeout=15).strip()
+    return subprocess.check_output(["xdotool", *args], text=True, timeout=45).strip()
 
 
 def exercise(edition, command, server, *, confirm):
     origin = f"http://127.0.0.1:{server.server_port}"
-    args = [*command, os.environ["NILWEBVIEW_PROVIDER"],
-            "code/photon.nildata", "code/field.html"]
+    args = list(command)
     if confirm:
         args.extend(["--confirm", origin + "/one"])
         edition += " --confirm"
@@ -130,11 +161,21 @@ def exercise(edition, command, server, *, confirm):
         edition += " default"
     seen = []
 
-    def expect(*paths):
-        try:
-            actual = server.events.get(timeout=12)
-        except Empty:
-            raise AssertionError(f"{edition} timed out waiting for {paths}, saw {seen}") from None
+    def expect(*paths, pointer=None):
+        deadline = time.monotonic() + 20
+        while True:
+            if pointer:
+                # A restored or newly revealed WebView may miss the initial
+                # motion. Keep moving within the same target until it responds.
+                x, y = pointer
+                xdo("mousemove", "--window", window, str(x), str(y))
+                pointer = (x ^ 1, y)
+            try:
+                actual = server.events.get(timeout=0.2 if pointer else 20)
+                break
+            except Empty:
+                if not pointer or time.monotonic() >= deadline:
+                    raise AssertionError(f"{edition} timed out waiting for {paths}, saw {seen}") from None
         seen.append(actual)
         if actual not in paths:
             raise AssertionError(f"{edition} expected {paths}, saw {seen}")
@@ -152,7 +193,7 @@ def exercise(edition, command, server, *, confirm):
         raise AssertionError(f"{edition} unexpected request {unexpected} after {seen}")
 
     def visit(path):
-        xdo("key", "ctrl+l", "sleep", "0.25", "type", "--delay", "8", origin + path)
+        xdo("key", "ctrl+l", "sleep", "0.55", "type", "--delay", "8", origin + path)
         xdo("key", "Return")
         loaded(path)
 
@@ -162,8 +203,7 @@ def exercise(edition, command, server, *, confirm):
     def follow_link():
         # The document can finish painting just before GTK reveals its slot.
         # Wait for the pointer to enter the actual link before clicking.
-        xdo("mousemove", "--window", window, "150", "175")
-        expect("/hover")
+        expect("/hover", pointer=(275, 265))
         xdo("click", "1")
 
     def explicit_navigation():
@@ -173,18 +213,18 @@ def exercise(edition, command, server, *, confirm):
         follow_link()
         expect("/prompt")
         quiet()  # No destination request until the user approves.
-        click(1096, 88)  # Open, below the 27 px GTK menu and 42 px toolbar.
+        click(1090, 130)  # Open, below the menu, workspace strip and address row.
         loaded("/three")
-        click(76, 48)  # Back
+        click(24, 89)  # Back
         loaded("/two")
-        click(108, 48)  # Forward
+        click(56, 89)  # Forward
         loaded("/three")
         xdo("key", "ctrl+r")
         loaded("/three")
         xdo("key", "ctrl+t", "sleep", "0.3")
         visit("/other")
         xdo("key", "ctrl+w", "sleep", "0.3", "key", "ctrl+r")
-        loaded("/three")  # Closing the second tab restored the first.
+        loaded("/three")  # Closing the second panel restored the first.
 
     def browser_navigation():
         expect("/redirect")
@@ -193,13 +233,12 @@ def exercise(edition, command, server, *, confirm):
         expect("/ready/landing")
         # Append to the displayed URL. Neither the pre-redirect address nor
         # the child frame URL would produce the requested top-level path.
-        xdo("key", "ctrl+l", "sleep", "0.25", "key", "End", "type", "/next")
+        xdo("key", "ctrl+l", "sleep", "0.55", "key", "End", "type", "/next")
         xdo("key", "Return")
         loaded("/landing/next")
         follow_link()
         loaded("/form")  # No approval action in browser mode.
-        xdo("mousemove", "--window", window, "520", "150")
-        expect("/input")
+        expect("/input", pointer=(640, 262))
         xdo("click", "1")
         expect("/focused")
         xdo("type", "--delay", "8", "two words")
@@ -213,21 +252,47 @@ def exercise(edition, command, server, *, confirm):
         server.stalled = threading.Event()
         server.release_image = threading.Event()
         try:
-            xdo("mousemove", "--window", window, "400", "48")
+            xdo("mousemove", "--window", window, "400", "89")
             visit("/slow")
             if not server.stalled.wait(timeout=5):
                 raise AssertionError(f"{edition} did not request the blocking image")
             visit("/other")
         finally:
             server.release_image.set()
-        click(76, 48)
+        click(24, 89)
         # Probe the actual restored page, including WebKit's page cache.
         # On a fresh visit the document also sends an HTTP and DOM signal.
-        xdo("mousemove", "--window", window, "320", "240")
-        first = expect("/slow", "/resumed/slow")
-        if first == "/slow":
-            seen_first = expect("/ready/slow", "/resumed/slow")
-            expect("/resumed/slow" if seen_first == "/ready/slow" else "/ready/slow")
+        target = (320, 240)
+        if expect("/slow", "/resumed/slow", pointer=target) == "/slow":
+            if expect("/ready/slow", "/resumed/slow", pointer=target) == "/ready/slow":
+                expect("/resumed/slow", pointer=target)
+            else:
+                expect("/ready/slow")
+
+    def workspaces():
+        def probe(path, count, size):
+            x = 300 if path == "/west" else 760
+            expect("/over" + path, pointer=(x, 340))
+            xdo("click", "1")
+            expect(f"/live{path}/{count}/{size}")
+            xdo("mousemove", "--window", window, "440", "89")
+
+        xdo("mousemove", "--window", window, "440", "89")
+        visit("/west")
+        probe("/west", 1, "large")
+        xdo("key", "ctrl+n")
+        expect("/away")
+        visit("/east")
+        probe("/east", 1, "large")
+        xdo("key", "alt+1")
+        expect("/shown/west")
+        probe("/west", 2, "large")
+        xdo("windowsize", "--sync", window, "940", "660")
+        expect("/resized")
+        probe("/west", 3, "small")
+        xdo("key", "alt+2")
+        expect("/shown/east")
+        probe("/east", 2, "small")
 
     with tempfile.TemporaryFile() as log, subprocess.Popen(
             args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT) as app:
@@ -240,6 +305,7 @@ def exercise(edition, command, server, *, confirm):
                 explicit_navigation()
             else:
                 browser_navigation()
+            workspaces()
             xdo("key", "ctrl+q")
             if app.wait(timeout=8) != 0:
                 raise AssertionError(f"{edition} exited with {app.returncode}")
@@ -255,15 +321,26 @@ def exercise(edition, command, server, *, confirm):
     print(f"Photon {edition} passed", trace, flush=True)
 
 
+def routes(*, native_only=False):
+    # Exercise the actual launcher when verifying a relocated package.
+    if len(sys.argv) == 2:
+        yield "package", [Path(sys.argv[1]) / "photon"]
+        return
+    provider = os.environ.get("NILWEBVIEW_PROVIDER", BUILD.parent / "deps/provider/native/libnilwebview.so")
+    assets = [provider, "code/photon.nildata", "code/field.html"]
+    if not native_only:
+        sdk = Path(os.environ.get("NIL_SDK", ROOT / ".execute/djinn-runtime/nil-sdk"))
+        yield "VM", [sdk / "nilinterpreter", "--no-ai", "--strict-bounds", BUILD / "photon.nil", "--", *assets]
+    yield "native", [BUILD / "photon.native", *assets]
+
+
 def run_in_xvfb():
-    sdk = Path(os.environ["NIL_SDK"])
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         server.events = Queue()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            vm = [sdk / "nilinterpreter", "--no-ai", "--strict-bounds", BUILD / "photon.nil", "--"]
-            for edition, command in (("VM", vm), ("native", [BUILD / "photon.native"])):
+            for edition, command in routes():
                 exercise(edition, command, server, confirm=True)
                 exercise(edition, command, server, confirm=False)
         finally:
@@ -271,11 +348,16 @@ def run_in_xvfb():
             thread.join()
 
 
-if __name__ == "__main__":
+def on_display(module):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--package", type=Path, help="test a packaged Photon directory instead of the build")
+    package = parser.parse_args().package
+    extra = [str(package.resolve())] if package else []
     # The test driver and Photon share a private display and a disposable profile.
     with tempfile.TemporaryDirectory(prefix="photon-test-") as profile:
         env = dict(os.environ, GDK_BACKEND="x11", GTK_A11Y="none", GSK_RENDERER="cairo",
-                   GDK_SCALE="1", GDK_DPI_SCALE="1", GTK_THEME="Adwaita", HOME=profile,
+                   GDK_SCALE="1", GDK_DPI_SCALE="1", GTK_THEME="Adwaita:dark", HOME=profile,
+                   GTK_USE_PORTAL="0", GSETTINGS_BACKEND="memory",
                    XDG_CONFIG_HOME=profile + "/config", XDG_DATA_HOME=profile + "/data",
                    XDG_CACHE_HOME=profile + "/cache", XDG_RUNTIME_DIR=profile,
                    NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
@@ -283,6 +365,10 @@ if __name__ == "__main__":
             env.pop(key, None)
         result = subprocess.run(
             ["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
-             sys.executable, "-B", "-c", "from browser import run_in_xvfb; run_in_xvfb()"],
+             sys.executable, "-B", "-c", f"from {module} import run_in_xvfb; run_in_xvfb()", *extra],
             cwd=ROOT / "tests", env=env)
         sys.exit(result.returncode)
+
+
+if __name__ == "__main__":
+    on_display("browser")

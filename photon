@@ -45,7 +45,7 @@ build_photon() {
   fi
   mkdir -p "$void"
   stage=$(mktemp -d "$void/.imports.XXXXXXXX")
-  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application; then
+  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application anomalous.desk; then
     rm -rf -- "$stage"
     fail "Dimension could not stage the browser imports."
   fi
@@ -68,7 +68,7 @@ check_photon() {
   build_photon
   local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application; do
+  for suite in model application workspaces archive; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
     "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
@@ -92,7 +92,7 @@ package_photon() {
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
   cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
   cp docs/linux-package.md "$target/readme.md"
-  cp notice.md contributors.md license version "$target/"
+  cp notice.md contributors.md license version examples/Optics.photon "$target/"
   cp "$NIL_SDK/LICENSE" "$target/share/licenses/nil"
   cp "$DIMENSION_DIR/license" "$target/share/licenses/dimension"
   cp "$NILWEB_SRC/../LICENSE" "$target/share/licenses/web"
@@ -115,6 +115,7 @@ if (( $# > 1 )) && [[ $# != 2 || $1 != --confirm ]]; then
   fail "Quote a search phrase or pass a single address."
 fi
 require_provider
+export GTK_THEME=${GTK_THEME:-Adwaita:dark}
 args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
 build_photon reuse
 if [[ $route = vm ]]; then

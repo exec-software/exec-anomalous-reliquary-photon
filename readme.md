@@ -1,11 +1,11 @@
 # Photon
 
 Photon is a Linux-first web browser for [Anomalous](https://github.com/exec-software/exec-anomalous).
-Open two pages, press **Ctrl+Shift+S**, and read them side by side. Each
-keeps its own live document and Back history. Select a tab to direct the
-address bar to that page.
+Each tab is a workspace. Open several pages as panels, drag them into
+place and use the pencil to name the workspace. Switch tabs to work on
+something else. Return to find the same live pages where you left them.
 
-![Photon's light Lambda start page on Linux](docs/photon.png)
+![Photon’s dark Lambda desktop on Linux](docs/photon.png)
 
 **Pre-alpha · v1-rc.1.** The Linux app runs as a native executable and in
 the NIL VM. The Anomalous guest port is still ahead. This development
@@ -16,7 +16,9 @@ It uses [Dimension](https://github.com/exec-software/exec-anomalous-dimension)
 to declare a repeatable page card and mount separate controls for the
 toolbar and websites. The Linux renderer is WebKitGTK. The local start
 page and toolbar follow [Lambda's design records in Antimatter](https://github.com/exec-software/exec-antimatter/tree/master/lambda/docs).
-The half-circle button switches between light and dark.
+Photon starts dark.
+The half-circle button switches Photon’s controls to light. Websites
+choose their own colors.
 
 ## Run the Linux package
 
@@ -27,19 +29,46 @@ session. No SDK is needed to run a packaged copy.
 | Command | Shortcut |
 | --- | --- |
 | Type an address or search | Ctrl+L |
-| Open or close a tab | Ctrl+T or Ctrl+W |
-| Reload the selected page | Ctrl+R |
-| Show the local start page | Ctrl+H |
-| Pair two loaded tabs or return to one | Ctrl+Shift+S |
+| New panel or close the selected panel | Ctrl+T or Ctrl+W |
+| New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
+| Select a workspace | Alt+1 through Alt+0 |
+| Previous or next workspace | Shift+Alt+Left or Shift+Alt+Right |
+| See panels and move one to another workspace | Ctrl+E |
+| Reload or show the local start page | Ctrl+R or Ctrl+H |
+| Stage one panel or compare the front two | Ctrl+Shift+F or Ctrl+Shift+S |
+| Return to the free layout | Escape |
+| Arrange all panels into tiles | Ctrl+Shift+T |
+| Save or open a session | Ctrl+S or Ctrl+O |
 | Quit | Ctrl+Q |
+
+Drag a panel’s title bar to move it, or its lower corners to resize it.
+Click the minus sign to roll it up. The bottom strip brings covered
+panels forward. Double-click a title bar to fill the desk temporarily.
+Tiling changes the saved positions. Stage and side-by-side leave them intact.
 
 The address bar accepts HTTP and HTTPS. Bare domains use HTTPS. Type a
 scheme for a single-label intranet host and use punycode for international
 hostnames. Submitting search terms sends them to DuckDuckGo. The local
 start page makes no search requests as you type.
 
-Up to 12 tabs share a temporary WebKit session. Photon does not save a
-profile, restore tabs after quitting, manage downloads or offer extensions.
+## Saving your work
+
+Try [Optics.photon](examples/Optics.photon) with **Ctrl+O**. It opens
+Wikipedia’s article on photons next to a start page. Two more workspaces
+are ready for reading and projects. Review the address and choose
+**Open session** to visit it.
+
+Save writes a plain-text `.photon` file with up to ten workspaces and
+twelve panels in total. It records names, current addresses, theme,
+placement, stacking order, presentation and selection. URLs may contain
+private information. Choose where to store the file accordingly.
+
+Open reviews the names and addresses before replacing the current
+workspaces. Accepting makes fresh visits to the saved addresses. The file
+contains no cookies, history, form contents, scroll positions or grants.
+All workspaces share the running process’s temporary WebKit session.
+Photon does not automatically save or reopen workspaces on exit.
+
 In normal mode WebKit handles links, redirects and forms. Start with
 `./photon --confirm` to review requested addresses. Approval in that mode
 starts a fresh visit and cannot carry a form body.
@@ -49,7 +78,7 @@ starts a fresh visit and cannot carry a form body.
 Use a clean x86-64 Linux checkout. Install Git, Bash, jq, pkg-config,
 a C++17 toolchain, CMake 3.21 or newer and development files for GTK 4
 and WebKitGTK 6.0 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/4f3bb3093936b3935f398b07b4f3ff52ba3da6a9/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/70c72d92ea6f3c182889e5b6a8d51e4f74bc3168/docs/getting-started/index.md).
 
 From the Photon repository, point `NIL_SDK` at the matching flat SDK or
 build the development SDK in a sibling directory.
@@ -58,7 +87,7 @@ build the development SDK in a sibling directory.
 git clone https://github.com/exec-software/exec-nilf.git ../photon-nilf
 (
   cd ../photon-nilf
-  git checkout --detach 4f3bb3093936b3935f398b07b4f3ff52ba3da6a9
+  git checkout --detach 70c72d92ea6f3c182889e5b6a8d51e4f74bc3168
   CMAKE_BUILD_PARALLEL_LEVEL=4 NIL_ENABLE_LLVM=ON NIL_RUN_TESTS=OFF ./scripts/build-sdk.sh
 )
 export NIL_SDK="$(cd ../photon-nilf/sdk && pwd -P)"
@@ -96,13 +125,24 @@ files and notices together.
 ./photon smoke
 ```
 
-`check` runs Reactor discovery, application contract checks and navigation
-model tests. `smoke` includes those checks and drives the real GUI in both
-execution modes. It requires Python 3, Xvfb, xauth and xdotool. The test
+`check` runs Reactor discovery, application contract checks, navigation,
+workspace and session file tests. `smoke` includes those checks and drives
+the real GUI in both execution modes. It requires Python 3, Xvfb, xauth and xdotool. The test
 server listens only on loopback.
 
+For release checks, run the native file chooser test and the full live
+panel test. The last test needs enough memory for 25 mounted WebViews.
+
+```sh
+python3 -B tests/sessions.py
+python3 -B tests/capacity.py
+```
+
+Pass `--package ../Photon-linux` to any of those Python tests or to
+`tests/browser.py` to exercise a packaged launcher instead of the build.
+
 [Release gates](docs/roadmap.md) · [Linux host](docs/adr/0006-linux-browser.md) ·
-[Navigation](docs/adr/0007-engine-navigation.md) · [Contributing](seed.md)
+[Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

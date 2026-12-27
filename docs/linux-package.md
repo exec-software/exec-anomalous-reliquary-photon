@@ -8,18 +8,36 @@ directory together. Launch from a graphical session with the following command.
 ./photon
 ```
 
-Type an address or search term and press Enter. Searches go to DuckDuckGo.
-Use **Ctrl+T** for a new tab, **Ctrl+L** to type an address, **Ctrl+W** to
-close a tab, **Ctrl+R** to reload, **Ctrl+H** for Home and **Ctrl+Q** to quit.
-Open two pages, then press **Ctrl+Shift+S** to view them side by side.
-Select a tab to direct the toolbar to that page.
+Photon opens on a dark desktop. The half-circle button switches to light.
+Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
+
+- **Ctrl+T** opens a panel. Drag its title to move it and a lower corner
+  to resize it. Click a panel in the bottom strip to bring it forward.
+  **Ctrl+W** closes the selected panel.
+- **Ctrl+N** creates a workspace. Use its pencil to rename it. Switch with
+  **Alt+1** through **Alt+0**. **Ctrl+E** lists panels and lets you move
+  them between workspaces. **Ctrl+Shift+W** asks before closing a workspace.
+- Double-click a panel title to fill the desk. **Ctrl+Shift+S** puts the
+  front two panels side by side. **Escape** restores their positions.
+  **Ctrl+Shift+T** replaces the layout with tiles.
+- **Ctrl+S** saves names, theme, layout and current addresses as plain
+  text. URLs can contain private information. **Ctrl+O** shows the
+  addresses before replacing open workspaces and loading the pages again.
+  Cookies, form data and history stay out of the file.
+- **Ctrl+R** reloads the page. **Ctrl+H** goes Home. **Ctrl+Q** quits.
+  Save before quitting if you want to reopen the layout later.
+
+Try the included `Optics.photon` with **Ctrl+O**. It opens a Wikipedia
+article next to a start page with two more workspaces ready to use.
+Review the address before accepting.
 
 Pass one address on the command line, for example `./photon https://example.org/`.
 The optional `--confirm` mode asks before opening a link or redirected address
 as a fresh visit. Use normal mode for sites that submit forms.
 
-Tabs share a temporary WebKit session. Photon has no user profiles, download
-manager or saved session. Use this development build for testing. You can
+Up to twelve panels across ten workspaces share one temporary WebKit
+session. A workspace does not isolate logins. Use this development build
+for testing. You can
 remove it by removing the extracted directory.
 
 [License](license) · [Notices](notice.md) · [Contributors](contributors.md)

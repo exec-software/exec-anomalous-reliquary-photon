@@ -29,9 +29,9 @@ checkout() {
   pending=
 }
 
-checkout exec-anomalous-dimension a5b16d18c8fe209018e01cf1344c212520cf79b6 dimension
+checkout exec-anomalous-dimension 32bcf11d15bbea85a01c233796e8d7ec8d07c541 dimension
 checkout exec-nilf-web 9ffbf69543d59bf0b971b81dfb38d1281e7acb64 web
-checkout exec-nilf-webview 7ad178eb6409c653a2c09c4895f2ac5d877dd868 webview
+checkout exec-nilf-webview 53f0ffa6c2d9b5b9d8ad381567ec138ba9dd2bba webview
 cmake -S "$deps/webview" -B "$deps/provider" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build "$deps/provider" --target nilwebview --parallel "${JOBS:-2}"
 test -s "$deps/provider/native/libnilwebview.so"

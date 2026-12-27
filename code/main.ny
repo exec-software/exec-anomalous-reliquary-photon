@@ -14,14 +14,20 @@ import anomalous.html
 import anomalous.application
 import photon.session
 
+import nil.std.text
+import photon.workspaces
+import photon.archive
+import photon.surface
+
 struct shell
   host: nil.std.ui::Window
-  panel: Widget
-  bar_slot: Widget
-  chrome: html_control
-  loaded: bool
-  painting: i64
+  bar: local_view
   keys: array<Widget>
+  actions: array<text>
+  dialog: Option<Widget>
+  saving: bool
+  command: text
+  origin: i32
 end struct
 
 fn check_package(path: text) -> text
@@ -39,93 +45,130 @@ fn check_package(path: text) -> text
   return ""
 end fn
 
-# Only serialized values enter the trusted document. Web documents are
-# never evaluated by Photon. Render address and status with text nodes.
-fn quoted(value: text) -> text
-  return to_json(string_value(value).unwrap()).unwrap()
-end fn
-
-fn flag(value: bool) -> text
-  if value then return "true" end if
-  return "false"
-end fn
-
-fn state_json(desk: session) -> text
-  let mut tabs = "["
-  for tab in desk.pages
-    if tabs != "[" then tabs = tabs + "," end if
-    tabs = tabs + "[" + Convert.i32_to_text(tab.id) + "," + quoted(address_of(tab)) + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "]"
-  end for
-  let active = desk.pages[desk.active]
-  return "{\"tabs\":" + tabs + "],\"active\":" + Convert.i32_to_text(desk.active)
-    + ",\"cover\":" + flag(active.busy) + ",\"confirm\":" + flag(desk.confirm)
-    + ",\"pair\":" + Convert.i32_to_text(desk.companion)
-    + ",\"back\":" + flag(has_back(active)) + ",\"forward\":" + flag(has_forward(active))
-    + ",\"request\":" + quoted(active.request) + ",\"warning\":" + quoted(active.warning)
-    + ",\"problem\":" + quoted(active.problem) + ",\"focus\":" + flag(desk.focus) + "}"
-end fn
-
-fn refresh(ui: shell, desk: session) -> text
-  if not ui.loaded or ui.painting != 0 or not desk.dirty then return "" end if
-  let active = desk.pages[desk.active]
-  let full = not visible_page(active)
-  for other in desk.pages
-    if other.id == desk.companion and not visible_page(other) then desk.companion = 0 end if
-  end for
-  let mut height: i64 = 42
-  if desk.pages.len() > 1 then height = height + 32 end if
-  if active.request != "" or active.warning != "" then height = height + 38 end if
-  let sized = set_requested_size(ui.panel, 0, height)
-  if sized.is_error() then return sized.unwrap_error() end if
-  let expanded = set_expansion(ui.panel, true, full)
-  if expanded.is_error() then return expanded.unwrap_error() end if
-  for tab in desk.pages
-    let shown = set_visible(tab.frame, not full and (active.id == tab.id or desk.companion == tab.id))
-    if shown.is_error() then return shown.unwrap_error() end if
-  end for
-  if desk.focus then
-    # GTK keyboard focus must move between mounted views before the
-    # trusted document can select its input after a page takes focus.
-    let focused = focus_widget(ui.bar_slot)
-    if focused.is_error() then
-      return "Could not focus the browser controls. Check the NIL SDK. " + focused.unwrap_error()
-    end if
+fn open_file(desk: session, path: text)
+  let data = read_regular_bytes(path, session_limit as i64)
+  if data.is_error() then
+    desk.note = "Choose a readable Photon session up to 128 KiB."
+    return
   end if
-  let update = evaluate_function(ui.chrome.surface, "return photon(" + state_json(desk) + ");")
-  if update.is_error() then return update.unwrap_error() end if
-  ui.painting = update.unwrap().id
-  desk.dirty = false
-  desk.focus = false
-  return ""
+  let bytes = data.unwrap()
+  for octet in bytes
+    if octet as i32 == 0 then
+      desk.note = "Choose a text session file."
+      return
+    end if
+  end for
+  let parsed = decode_session(from_bytes(bytes))
+  if parsed.is_error() then
+    desk.note = parsed.unwrap_error()
+    return
+  end if
+  desk.preview = Option.Some(parsed.unwrap())
+  desk.overlay = "restore"
+  invalidate(desk)
 end fn
 
-fn poll_bar(ui: shell, desk: session, markup: text) -> text
-  let result = poll_html(ui.chrome)
+fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
+  if ui.dialog.is_none() or not event_for(event, ui.dialog.unwrap()) then return end if
+  ui.dialog = Option.None
+  desk.dirty = true
+  if event.content == "" then return end if
+  if ui.saving then
+    let saved = snapshot(desk)
+    if saved.is_error() then
+      desk.note = saved.unwrap_error()
+      return
+    end if
+    let written = write_bytes_atomic(event.content, to_bytes(saved.unwrap()), true)
+    if written.is_error() then
+      desk.note = "Could not save the session. Try a different location."
+    else
+      desk.note = "Session saved."
+    end if
+  else
+    open_file(desk, event.content)
+  end if
+end fn
+
+fn act(ui: shell, desk: session, command: text) -> text
+  if ui.dialog.is_some() then return "" end if
+  if command == "save" or command == "load" then
+    if desk.preview.is_some() then return "" end if
+    desk.overlay = ""
+    desk.note = ""
+    desk.dirty = true
+    invalidate(desk)
+    ui.saving = command == "save"
+    let result = if ui.saving then
+      choose_save_file(ui.host, "Save session with page addresses", "Session.photon")
+    else
+      choose_file(ui.host, "Open Photon session", "")
+    end if
+    if result.is_error() then
+      desk.note = result.unwrap_error()
+    else
+      ui.dialog = Option.Some(result.unwrap())
+    end if
+    return ""
+  end if
+  return dispatch(desk, command)
+end fn
+
+# Only local controls post commands. Bind gestures to the surface and desk
+# that presented them. A returning desk has a fresh epoch even if IDs match.
+fn queue_command(ui: shell, desk: session, id: i32, packet: text)
+  let tag = Convert.i64_to_text(desk.epoch) + "|"
+  if not starts_with(packet, tag) or ui.command != "" then return end if
+  let message = packet.substr(tag.len(), packet.len() - tag.len())
+  let at = index_of(message, "|") as i32
+  if at < 1 then return end if
+  let shown = Convert.try_to_i64(message.substr(0, at)).unwrap_or(-1)
+  let command = message.substr(at + 1, message.len() - at - 1)
+  if id == 0 then
+    if shown != front(desk.layout) and not starts_with(command, "desk") then return end if
+  else
+    let space = current_space(desk.layout)
+    if shown != id or desk.overlay != "" or locate(desk.layout, id).is_none() then return end if
+    if space.stage != 0 and space.stage != id and space.pair != id then return end if
+    if (starts_with(command, "preview ") or starts_with(command, "move ")) and
+      not starts_with(command, "preview " + Convert.i32_to_text(id) + " ") and
+      not starts_with(command, "move " + Convert.i32_to_text(id) + " ") then return end if
+  end if
+  ui.origin = id
+  ui.command = command
+end fn
+
+fn poll_local(ui: shell, desk: session, view: local_view, id: i32, markup: text) -> text
+  let result = poll_html(view.control)
   if result.is_error() then return result.unwrap_error() end if
   if result.unwrap().is_none() then return "" end if
   let event = result.unwrap().unwrap()
-  if event.window.handle != ui.chrome.surface.handle then return "Unexpected toolbar identity" end if
+  if event.window.handle != view.control.surface.handle then return "Unexpected control identity" end if
   match event.kind
     nilwebview::EventKind.Ready ->
-      let loaded = load_document(ui.chrome, markup)
+      let loaded = load_document(view.control, markup)
       if loaded.is_error() then return loaded.unwrap_error() end if
-      let shown = show_html(ui.chrome)
+      let shown = show_html(view.control)
       if shown.is_error() then return shown.unwrap_error() end if
     nilwebview::EventKind.NavigationCompleted ->
-      if ui.loaded then return "Unexpected toolbar navigation" end if
-      ui.loaded = true
-      let presented = nil.std.ui::show_window(ui.host)
-      if presented.is_error() then return presented.unwrap_error() end if
-    nilwebview::EventKind.PageMessage ->
-      if ui.loaded then return dispatch(desk, decode_text(event.payload_json)) end if
-    nilwebview::EventKind.ScriptCompleted ->
-      if event.operation.is_none() or ui.painting == 0 then return "Unexpected toolbar update" end if
-      let op = event.operation.unwrap()
-      if op.id != ui.painting or op.window.handle != ui.chrome.surface.handle then
-        return "Mismatched toolbar update"
+      if view.ready then return "Unexpected control navigation" end if
+      view.ready = true
+      desk.dirty = true
+      if id == 0 then
+        let presented = nil.std.ui::show_window(ui.host)
+        if presented.is_error() then return presented.unwrap_error() end if
       end if
-      if event.payload_json != "true" then return "Toolbar did not accept the session" end if
-      ui.painting = 0
+    nilwebview::EventKind.PageMessage ->
+      if view.ready then queue_command(ui, desk, id, decode_text(event.payload_json)) end if
+    nilwebview::EventKind.ScriptCompleted ->
+      if event.operation.is_none() or view.painting == 0 then return "Unexpected control update" end if
+      let op = event.operation.unwrap()
+      if op.id != view.painting or op.window.handle != view.control.surface.handle then
+        return "Mismatched control update"
+      end if
+      if event.payload_json != "true" then return "The controls did not accept the session" end if
+      view.painting = 0
+      desk.dirty = true
     nilwebview::EventKind.CloseRequested -> desk.quit = true
     nilwebview::EventKind.NavigationRequested -> return "Blocked navigation in the browser controls"
     _ -> return "Could not display the browser controls. " + event.detail
@@ -139,11 +182,12 @@ fn poll_host(ui: shell, desk: session) -> text
   if result.unwrap().is_none() then return "" end if
   let event = result.unwrap().unwrap()
   if is_close_request(event) then desk.quit = true end if
+  if is_dialog_result(event) then finish_dialog(ui, desk, event) end if
   if is_click(event) then
-    let actions = ["new", "close", "focus", "reload", "home", "pair", "quit"]
+    if ui.bar.ready then observe(desk) end if
     let mut i = 0
     while i < ui.keys.len()
-      if event_for(event, ui.keys[i]) then return dispatch(desk, actions[i]) end if
+      if event_for(event, ui.keys[i]) then return act(ui, desk, ui.actions[i]) end if
       i = i + 1
     end while
   end if
@@ -151,7 +195,7 @@ fn poll_host(ui: shell, desk: session) -> text
 end fn
 
 fn run(ui: shell, desk: session, markup: text, input: text) -> text
-  let issue = new_tab(desk)
+  let issue = arrange(desk, "new")
   if issue != "" then return issue end if
   if input != "" then
     let opened = dispatch(desk, "open " + input)
@@ -160,13 +204,30 @@ fn run(ui: shell, desk: session, markup: text, input: text) -> text
   while not desk.quit
     let host_issue = poll_host(ui, desk)
     if host_issue != "" or desk.quit then return host_issue end if
-    let bar_issue = poll_bar(ui, desk, markup)
+    if ui.bar.ready then observe(desk) end if
+    let bar_issue = poll_local(ui, desk, ui.bar, 0, markup)
     if bar_issue != "" or desk.quit then return bar_issue end if
     for tab in desk.pages
+      if ui.command == "" then
+        let local_issue = poll_local(ui, desk, tab.face, tab.id, markup)
+        if local_issue != "" then return local_issue end if
+      end if
       let page_issue = poll_page(desk, tab)
       if page_issue != "" then return page_issue end if
     end for
-    let render_issue = refresh(ui, desk)
+    # Perform structure changes only after polling the current set.
+    if ui.command != "" then
+      let command = ui.command
+      ui.command = ""
+      if ui.origin != 0 and ui.origin != front(desk.layout) and
+        (starts_with(command, "open ") or command == "home" or command == "reload") then
+        let picked = arrange(desk, "pick " + Convert.i32_to_text(ui.origin))
+        if picked != "" then return picked end if
+      end if
+      let issue = act(ui, desk, command)
+      if issue != "" or desk.quit then return issue end if
+    end if
+    let render_issue = refresh(ui.bar, desk)
     if render_issue != "" then return render_issue end if
     sleep_ms(10)
   end while
@@ -176,37 +237,54 @@ end fn
 fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, confirm: bool) -> text
   let root = window_root(host)
   let keys: array<Widget> = []
-  let menu = create_menu(host, "Photon")
-  if menu.is_error() then return menu.unwrap_error() end if
-  let titles = ["New tab", "Close tab", "Focus address", "Reload", "Home", "Side by side", "Quit Photon"]
-  let shortcuts = ["Ctrl+T", "Ctrl+W", "Ctrl+L", "Ctrl+R", "Ctrl+H", "Ctrl+Shift+S", "Ctrl+Q"]
+  let titles = ["Open session…", "Save session…", "Quit Photon",
+    "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
+    "New panel", "Close panel", "Focus address", "Reload", "Home", "Side by side", "Stage", "Return to desktop", "Tile panels"]
+  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
+    "Ctrl+T", "Ctrl+W", "Ctrl+L", "Ctrl+R", "Ctrl+H", "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
+  let actions = ["load", "save", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
+    "new", "close", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
   let mut i = 0
-  while i < titles.len()
-    let item = create_menu_item(menu.unwrap(), titles[i], shortcuts[i])
-    if item.is_error() then return item.unwrap_error() end if
-    keys.push(item.unwrap())
+  while i < 10
+    titles.push("Workspace " + Convert.i32_to_text(i + 1))
+    shortcuts.push("Alt+" + Convert.i32_to_text((i + 1) % 10))
+    actions.push("index " + Convert.i32_to_text(i))
     i = i + 1
   end while
-  let panel = create_scroll_area(root)
-  if panel.is_error() then return panel.unwrap_error() end if
-  let slot = create_column(panel.unwrap())
-  if slot.is_error() then return slot.unwrap_error() end if
-  let expanded = set_expansion(slot.unwrap(), true, true)
-  if expanded.is_error() then return expanded.unwrap_error() end if
-  let mounted = mount_html(provider, slot.unwrap())
+  let menus = ["Session", "Workspace", "Panel", "Go to"]
+  let counts = [3, 5, 9, 10]
+  i = 0
+  let mut group = 0
+  for label in menus
+    let menu = create_menu(host, label)
+    if menu.is_error() then return menu.unwrap_error() end if
+    let end_index = i + counts[group]
+    while i < end_index
+      let item = create_menu_item(menu.unwrap(), titles[i], shortcuts[i])
+      if item.is_error() then return item.unwrap_error() end if
+      keys.push(item.unwrap())
+      i = i + 1
+    end while
+    group = group + 1
+  end for
+  let area = create_free_area(root)
+  if area.is_error() then return area.unwrap_error() end if
+  let board = area.unwrap()
+  let wide = set_expansion(board, true, true)
+  if wide.is_error() then return wide.unwrap_error() end if
+  let mounted = new_local(provider, board)
   if mounted.is_error() then return mounted.unwrap_error() end if
+  let bar = mounted.unwrap()
+  let initial = place_widget(board, bar.slot, 0, 0, 1180, 753)
+  if initial.is_error() then return initial.unwrap_error() end if
   let ui = shell {
-    host: host, panel: panel.unwrap(), bar_slot: slot.unwrap(), chrome: mounted.unwrap(),
-    loaded: false, painting: 0, keys: keys
+    host: host, bar: bar, keys: keys, actions: actions,
+    dialog: Option.None, saving: false, command: "", origin: 0
   }
-  let page_slot = create_row(root)
-  if page_slot.is_error() then return page_slot.unwrap_error() end if
-  let gap = set_spacing(page_slot.unwrap(), 1)
-  if gap.is_error() then return gap.unwrap_error() end if
-  let desk = new_session(provider, page_slot.unwrap(), confirm)
+  let desk = new_session(provider, board, confirm)
   let issue = run(ui, desk, markup, input)
   let tabs_issue = close_tabs(desk)
-  let closed = close_html(ui.chrome)
+  let closed = close_html(ui.bar.control)
   if issue != "" then return issue end if
   if tabs_issue != "" then return tabs_issue end if
   if closed.is_error() then return closed.unwrap_error() end if
