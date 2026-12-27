@@ -1,0 +1,81 @@
+nildata 1
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+object
+  schema is "anomalous.application.preview1"
+  id is "org.anomalous.photon"
+  title is "Photon"
+  by is "Execute Software"
+  version is "v1-rc.1"
+  description is "Browse the web with Photon."
+  modules is an array
+    item is an object
+      id is "org.anomalous.photon.page"
+      kind is "card"
+      repeatable is true
+      discovery is an object
+        title is "Web page"
+        description is "Open a web address and move through this page's history."
+        keywords is an array
+          item is "browser"
+          item is "web"
+          item is "url"
+        end array
+      end object
+      verbs is an array
+        item is an object
+          id is "open"
+          description is "Open a web address in this card."
+          takes is an object
+            address is an object
+              type is "string"
+              description is "The web address to visit."
+            end object
+          end object
+          requires is an array
+            item is "photon.web.navigate"
+          end array
+        end object
+        item is an object
+          id is "back"
+          description is "Go to the previous page."
+          requires is an array
+            item is "photon.web.navigate"
+          end array
+        end object
+        item is an object
+          id is "forward"
+          description is "Go to the next page in history."
+          requires is an array
+            item is "photon.web.navigate"
+          end array
+        end object
+        item is an object
+          id is "reload"
+          description is "Load the current page again."
+          requires is an array
+            item is "photon.web.navigate"
+          end array
+        end object
+        item is an object
+          id is "home"
+          description is "Show the local Photon start page."
+        end object
+      end array
+    end object
+  end array
+  views is an array
+    item is an object
+      id is "browse"
+      title is "Browse"
+      description is "Start with one web page."
+      default is true
+      lattice is an object
+        arrangement is "stack"
+        modules is an array
+          item is "org.anomalous.photon.page"
+        end array
+      end object
+    end object
+  end array
+end object
