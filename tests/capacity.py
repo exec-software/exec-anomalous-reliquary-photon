@@ -28,6 +28,9 @@ addEventListener('click', () => {
     }
 });
 if (location.pathname === '/p1') {
+    document.addEventListener('visibilitychange', () => {
+        if (hits === 2) fetch(document.hidden ? '/away' : '/shown');
+    });
     addEventListener('resize', function tiled() {
         if (innerWidth < 400) {
             removeEventListener('resize', tiled);
@@ -44,7 +47,7 @@ def exercise(edition, command, server):
     seen = []
 
     def expect(path, *, move=False):
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 45
         x = 590
         while app.poll() is None and time.monotonic() < deadline:
             if move:
@@ -63,14 +66,19 @@ def exercise(edition, command, server):
     def open_panel(index):
         path = f"/p{index}"
         if index != 1:
-            xdo("key", "ctrl+t")
             if index <= LIMIT:
-                # Wait for real focus transfer to the bar before typing.
+                xdo("key", "ctrl+t")
                 expect(f"/left/p{index - 1}")
             else:
-                time.sleep(2)
-            xdo("sleep", "0.65", "key", "ctrl+l", "sleep", "0.85")
-            xdo("type", "--delay", "24", origin + path)
+                # Creating a workspace hides the old field. A successful
+                # navigation here requires a free slot in the global budget.
+                xdo("key", "ctrl+n")
+                expect("/away")
+            # Ctrl+T already asks for address focus. Give WebKit time to
+            # finish processing that change, then type directly in the bar.
+            xdo("sleep", "2" if index >= 9 else "1", "mousemove", "--window", window,
+                "440", "89", "click", "1", "key", "ctrl+a")
+            xdo("type", "--delay", "20", origin + path)
             xdo("key", "Return")
         expect(path)
         expect("/ready" + path)
@@ -98,6 +106,8 @@ def exercise(edition, command, server):
             xdo("windowfocus", "--sync", window, "mousemove", "--window", window, "440", "89")
             for index in range(1, LIMIT + 1):
                 open_panel(index)
+                if index % 4 == 0:
+                    print(f"Photon {edition} loaded and clicked {index} panels", flush=True)
 
             # An extra blank panel would change the grid, losing the expected
             # hit targets. Verify the original DOM of every page, in order.
@@ -108,12 +118,15 @@ def exercise(edition, command, server):
 
             # Release a slot, fill it with a distinct page, and make sure
             # the oldest page has survived both the refusal and replacement.
-            xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+w", "sleep", "0.8")
+            # The last tile's own close button names its panel even if GTK
+            # is still processing earlier changes of keyboard focus.
+            xdo("mousemove", "--window", window, "1163", "552", "click", "1", "sleep", "3")
             open_panel(LIMIT + 1)
-            xdo("key", "ctrl+w", "sleep", "0.8")
+            xdo("key", "alt+1")
+            expect("/shown")
             click_tile(1, 3)
             xdo("key", "ctrl+q")
-            if app.wait(timeout=15) != 0:
+            if app.wait(timeout=30) != 0:
                 raise AssertionError(f"{edition} exited with {app.returncode}")
             if not server.events.empty():
                 raise AssertionError(f"{edition} unexpected request {server.events.get_nowait()}")
