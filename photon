@@ -92,7 +92,7 @@ package_photon() {
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
   cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
   cp docs/linux-package.md "$target/readme.md"
-  cp notice.md contributors.md license version "$target/"
+  cp notice.md contributors.md license version examples/Optics.photon "$target/"
   cp "$NIL_SDK/LICENSE" "$target/share/licenses/nil"
   cp "$DIMENSION_DIR/license" "$target/share/licenses/dimension"
   cp "$NILWEB_SRC/../LICENSE" "$target/share/licenses/web"

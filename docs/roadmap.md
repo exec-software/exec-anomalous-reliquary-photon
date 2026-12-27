@@ -5,16 +5,22 @@ evidence for the host, the browsing experience and the guest.
 
 ## Linux development build
 
-- A Ny session owns the Lambda toolbar, light and dark fields, page slots
-  and paired view. One command builds native and NIL VM executables.
-- Dimension stages the HTML and application modules, matches explicit
+- A Ny session owns the dark-by-default Lambda desktop. Its workspace
+  tabs hold live, overlapping panels. Save and Open preserve portable
+  layouts and addresses. See [the workspace decision](adr/0008-free-desktop.md).
+  One command builds native and NIL VM executables.
+- Dimension stages the HTML, desk and application modules, matches explicit
   navigation operations and discovers the repeatable page in Reactor.
-  See [Dimension's web navigation decision](https://github.com/exec-software/exec-anomalous-dimension/blob/a5b16d18c8fe209018e01cf1344c212520cf79b6/docs/adr/0010-explicit-web-navigation.md).
+  See [Dimension's web navigation decision](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0010-explicit-web-navigation.md).
+  The [desk strip](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0012-desk-removal-and-free-placement.md)
+  supplies workspace identities, names, selection and removal.
 - [NIL Framework #98](https://github.com/exec-software/exec-nilf/pull/98) and
   [NIL WebView #5](https://github.com/exec-software/exec-nilf-webview/pull/5)
   supply opt-in Linux browser navigation. Photon needs engine-owned
   form submissions, frame handling, history, top-level URL notifications
-  and keyboard focus transfer between mounted controls. Keep the SDK and
+  and keyboard focus transfer between mounted controls. NIL free areas
+  place, resize and raise the groups of live GTK children. A full session
+  uses 25 of the 32 WebViews shared by the runtime and provider. Keep the SDK and
   provider revisions paired until the public SDK includes those features.
 - The [browser checks](../tests/browser.py) exercise real input on both
   execution routes using a loopback fixture. The [package guide](linux-package.md)
@@ -28,9 +34,12 @@ evidence for the host, the browsing experience and the guest.
 2. **Browsing policy.** Define site permissions, new windows, downloads,
    storage, data clearing, profile isolation and certificate reporting.
    Review the browser boundary before recommending use with sensitive data.
-3. **Anomalous host.** Supply a guest web renderer, map page slots into
-   Lambda, and bind each external visit to an address-scoped navigation
-   grant. Exercise refusal, revocation and teardown on the target.
+3. **Anomalous host.** Supply a guest web renderer, route search and address
+   entry through the UNIBAR and bind each visit to an address-scoped
+   navigation grant. Keep the shipped one-card stack. Place instances of
+   `org.anomalous.photon.page` on a personal Lambda field using
+   `place.org.anomalous.photon.page`. Exercise refusal, revocation and
+   teardown on the target.
 4. **OS integration.** Pin a verified component revision at
    `reliquary/photon`, update the consuming build and demonstrate the
    installed artifact in Anomalous.
