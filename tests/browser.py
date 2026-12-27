@@ -286,8 +286,10 @@ def exercise(edition, command, server, *, confirm):
         def jump(source, target):
             xdo("key", "ctrl+e")
             expect("/away" + source)
-            xdo("key", "ctrl+w")  # Must not close a hidden panel.
             quiet()  # Let the overview take focus without loading a site.
+            # None of these shortcuts should navigate or close a hidden panel.
+            xdo("key", "ctrl+w", "alt+Left", "alt+Right", "ctrl+r", "ctrl+h")
+            quiet()
             xdo("type", "--delay", "25", target)
             xdo("key", "Return")
             expect("/shown" + target)

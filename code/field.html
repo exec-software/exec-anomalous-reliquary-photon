@@ -837,7 +837,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.altKey && !event.shiftKey && ['ArrowLeft','ArrowRight'].includes(event.key)) {
     event.preventDefault();
-    send(event.key === 'ArrowLeft' ? 'back':'forward');
+    if (!current?.overlay) send(event.key === 'ArrowLeft' ? 'back':'forward');
   }
 });
 </script>

@@ -459,10 +459,11 @@ pub fn dispatch(desk: session, command: text) -> text
     end if
     return ""
   end if
-  # A global panel shortcut must never close or reload a hidden page.
+  # A global panel shortcut must never close or navigate a hidden page.
   if desk.overlay == "confirm-close" and command != "desk-close" then return "" end if
   if command == "desk-close" and desk.overlay != "confirm-close" then return "" end if
-  if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home") then
+  if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home"
+    or command == "back" or command == "forward") then
     return ""
   end if
   if starts_with(command, "map ") then
