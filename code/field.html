@@ -493,6 +493,10 @@ function photon(state) {
     el('query').value = '';
   }
   current = state;
+  if (drag && drag.sent === [state.id, ...state.rect].join(' ')) {
+    drag.sent = '';
+    preview();
+  }
   document.documentElement.dataset.lambdaTheme = state.light ? 'light':'dark';
   document.body.classList.toggle('desktop',!state.id);
   el('desktop').hidden = !!state.id;
@@ -532,8 +536,15 @@ el('panel').addEventListener('pointerdown', event => {
   event.preventDefault();
   grip.setPointerCapture(event.pointerId);
   drag = {state:current, grip:grip.id, pointer:event.pointerId,
-    x:event.screenX, y:event.screenY, last:''};
+    x:event.screenX, y:event.screenY, last:'', sent:''};
 });
+// The projected rectangle acknowledges a preview. Bound the queue to one
+// preview in flight, keep the newest pointer position and always send release.
+function preview() {
+  if (drag.sent || drag.last === [current.id, ...current.rect].join(' ')) return;
+  drag.sent = drag.last;
+  send('preview ' + drag.sent, drag.state);
+}
 function move(event) {
   if (!drag || drag.pointer !== event.pointerId) return;
   const {id,rect,field} = drag.state;
@@ -557,18 +568,8 @@ function move(event) {
     send('move ' + command, drag.state);
     return;
   }
-  if (command !== drag.last) {
-    drag.last = command;
-    // Keep at most one preview per frame, always commit the release point.
-    if (!drag.pending) {
-      const active = drag;
-      drag.pending = requestAnimationFrame(() => {
-        if (drag !== active) return;
-        drag.pending = 0;
-        send('preview ' + drag.last, drag.state);
-      });
-    }
-  }
+  drag.last = command;
+  preview();
 }
 document.addEventListener('pointermove',move);
 document.addEventListener('pointerup',event => {

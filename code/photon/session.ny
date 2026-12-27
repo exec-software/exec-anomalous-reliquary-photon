@@ -82,13 +82,15 @@ pub struct session
   observed: i32
   drag: Option<pane>
   reset: i64
+  restored: i64
 end struct
 
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
     light: false, dirty: true, focus: false, quit: false, overlay: "", note: "",
-    preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0, drag: Option.None, reset: 0
+    preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,
+    drag: Option.None, reset: 0, restored: 0
   }
 end fn
 
@@ -271,6 +273,7 @@ pub fn restore(desk: session) -> text
   desk.layout = saved.layout
   invalidate(desk)
   desk.reset = desk.epoch
+  desk.restored = desk.epoch
   desk.light = saved.light
   desk.overlay = ""
   desk.preview = Option.None

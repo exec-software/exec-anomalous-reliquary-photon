@@ -88,6 +88,9 @@ end fn
 
 fn main() -> i32
   limits()
+  let optics = decode_session(read_text("examples/Optics.photon").unwrap()).unwrap()
+  check(optics.layout.spaces.len() == 3 and optics.pages.len() == 4, "example dimensions")
+  check(optics.pages[0].url == "https://en.wikipedia.org/wiki/Photon" and not optics.light, "example page")
   let source = round_trip()
   check(decode_session("").is_error() and decode_session("[]").is_error(), "missing session")
   check(decode_session(repeat(" ", 131073) + source).is_error(), "oversize input")

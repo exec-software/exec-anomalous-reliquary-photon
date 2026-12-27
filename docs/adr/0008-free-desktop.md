@@ -57,3 +57,6 @@ resize, fold, raise and expand panels, then switch out of Stage. Check that
 the free layout survives. Save and reopen a session and verify names, selected
 workspace, addresses, theme and rectangles. Try cancelling a restore and
 opening an invalid file. Both must leave the working session intact.
+Run `python3 -B tests/sessions.py` for the native chooser and round trip.
+Run `python3 -B tests/capacity.py` to fill all 12 panels, attempt another
+and verify that every original document remains interactive.

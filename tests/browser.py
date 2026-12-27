@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Exercise both Linux editions with real input and an offline HTTP fixture."""
 
+import argparse
 import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -151,8 +152,7 @@ def xdo(*args):
 
 def exercise(edition, command, server, *, confirm):
     origin = f"http://127.0.0.1:{server.server_port}"
-    args = [*command, os.environ["NILWEBVIEW_PROVIDER"],
-            "code/photon.nildata", "code/field.html"]
+    args = list(command)
     if confirm:
         args.extend(["--confirm", origin + "/one"])
         edition += " --confirm"
@@ -321,15 +321,26 @@ def exercise(edition, command, server, *, confirm):
     print(f"Photon {edition} passed", trace, flush=True)
 
 
+def routes(*, native_only=False):
+    # Exercise the actual launcher when verifying a relocated package.
+    if len(sys.argv) == 2:
+        yield "package", [Path(sys.argv[1]) / "photon"]
+        return
+    provider = os.environ.get("NILWEBVIEW_PROVIDER", BUILD.parent / "deps/provider/native/libnilwebview.so")
+    assets = [provider, "code/photon.nildata", "code/field.html"]
+    if not native_only:
+        sdk = Path(os.environ.get("NIL_SDK", ROOT / ".execute/djinn-runtime/nil-sdk"))
+        yield "VM", [sdk / "nilinterpreter", "--no-ai", "--strict-bounds", BUILD / "photon.nil", "--", *assets]
+    yield "native", [BUILD / "photon.native", *assets]
+
+
 def run_in_xvfb():
-    sdk = Path(os.environ["NIL_SDK"])
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         server.events = Queue()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            vm = [sdk / "nilinterpreter", "--no-ai", "--strict-bounds", BUILD / "photon.nil", "--"]
-            for edition, command in (("VM", vm), ("native", [BUILD / "photon.native"])):
+            for edition, command in routes():
                 exercise(edition, command, server, confirm=True)
                 exercise(edition, command, server, confirm=False)
         finally:
@@ -337,11 +348,16 @@ def run_in_xvfb():
             thread.join()
 
 
-if __name__ == "__main__":
+def on_display(module):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--package", type=Path, help="test a packaged Photon directory instead of the build")
+    package = parser.parse_args().package
+    extra = [str(package.resolve())] if package else []
     # The test driver and Photon share a private display and a disposable profile.
     with tempfile.TemporaryDirectory(prefix="photon-test-") as profile:
         env = dict(os.environ, GDK_BACKEND="x11", GTK_A11Y="none", GSK_RENDERER="cairo",
-                   GDK_SCALE="1", GDK_DPI_SCALE="1", GTK_THEME="Adwaita", HOME=profile,
+                   GDK_SCALE="1", GDK_DPI_SCALE="1", GTK_THEME="Adwaita:dark", HOME=profile,
+                   GTK_USE_PORTAL="0", GSETTINGS_BACKEND="memory",
                    XDG_CONFIG_HOME=profile + "/config", XDG_DATA_HOME=profile + "/data",
                    XDG_CACHE_HOME=profile + "/cache", XDG_RUNTIME_DIR=profile,
                    NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
@@ -349,6 +365,10 @@ if __name__ == "__main__":
             env.pop(key, None)
         result = subprocess.run(
             ["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
-             sys.executable, "-B", "-c", "from browser import run_in_xvfb; run_in_xvfb()"],
+             sys.executable, "-B", "-c", f"from {module} import run_in_xvfb; run_in_xvfb()", *extra],
             cwd=ROOT / "tests", env=env)
         sys.exit(result.returncode)
+
+
+if __name__ == "__main__":
+    on_display("browser")

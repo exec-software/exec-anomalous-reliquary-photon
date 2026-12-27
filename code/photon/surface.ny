@@ -26,8 +26,11 @@ end fn
 
 fn common(desk: session, id: i32) -> text
   let space = current_space(desk.layout)
+  # Escape can dismiss an address edit. Only replacing the session should
+  # clear the independent start-page drafts in the other panels.
+  let reset = if id == 0 then desk.reset else desk.restored end if
   return "{\"epoch\":" + q(Convert.i64_to_text(desk.epoch)) + ",\"id\":" + num(id)
-    + ",\"reset\":" + q(Convert.i64_to_text(desk.reset))
+    + ",\"reset\":" + q(Convert.i64_to_text(reset))
     + ",\"light\":" + flag(desk.light) + ",\"active\":" + num(front(desk.layout))
     + ",\"stage\":" + num(space.stage) + ",\"pair\":" + num(space.pair)
 end fn
