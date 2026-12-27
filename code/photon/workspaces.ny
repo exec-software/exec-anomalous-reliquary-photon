@@ -311,6 +311,44 @@ fn panel_action(d: desktop, space: workspace, item: pane, args: array<text>) -> 
   return ""
 end fn
 
+# Map commands carry the desk and panel shown together. Resolve both
+# before selecting a different desk, raising a pane or allocating a tab.
+fn map_action(d: desktop, args: array<text>) -> text
+  if args.len() < 4 or args.len() > 5 then return "Invalid overview command." end if
+  let index = desk_index(d, args[1])
+  if index < 0 then return "That workspace no longer exists." end if
+  let space = d.spaces[index]
+  let id = number(args[2])
+  let action = args[3]
+  for item in space.panels
+    if item.id == id then
+      if action == "send" and args.len() == 5 then
+        let mut target = args[4]
+        if target == "new" then
+          let issue = add_space(d)
+          if issue != "" then return issue end if
+          target = d.strip.active
+        end if
+        return panel_action(d, space, item, ["send", args[2], target])
+      end if
+      if args.len() == 4 then
+        if action == "jump" then
+          if space.id != d.strip.active then
+            let issue = set_strip(d, select_desk(d.strip, space.id))
+            if issue != "" then return issue end if
+          end if
+          return panel_action(d, space, item, ["pick", args[2]])
+        end if
+        if action == "fold" or action == "drop" then
+          return panel_action(d, space, item, [action, args[2]])
+        end if
+      end if
+      return "Invalid overview command."
+    end if
+  end for
+  return "That panel has moved or closed."
+end fn
+
 pub fn apply_layout(d: desktop, command: text) -> text
   if command.len() > 256 or not plain_text(command) then return "Invalid workspace command." end if
   if command == "desk-new" then return add_space(d) end if
@@ -341,6 +379,7 @@ pub fn apply_layout(d: desktop, command: text) -> text
   let args = nil.std.text::split(command, " ")
   if args.length() < 2 then return "Unknown workspace command." end if
   let verb = args.items[0]
+  if verb == "map" then return map_action(d, args.items) end if
   if verb == "desk" and args.length() == 2 then return set_strip(d, select_desk(d.strip, args.items[1])) end if
   let mut need = 2
   if verb == "move" then need = 6 end if

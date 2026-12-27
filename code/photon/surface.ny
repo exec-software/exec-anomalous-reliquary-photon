@@ -46,6 +46,31 @@ fn summary(desk: session, space: workspace) -> text
   return panels + "]"
 end fn
 
+# Only the overview needs the background panels. Read the live model
+# directly so the map is available even when a page cannot be saved.
+fn workspace_maps(desk: session) -> text
+  let mut out = "["
+  let mut i = 0
+  for space in desk.layout.spaces
+    if i > 0 then out = out + "," end if
+    let tab = desk.layout.strip.tabs[i]
+    out = out + "{\"id\":" + q(space.id) + ",\"title\":" + q(tab.title)
+      + ",\"stage\":" + num(space.stage) + ",\"pair\":" + num(space.pair) + ",\"panels\":["
+    let mut first = true
+    for item in space.panels
+      if not first then out = out + "," end if
+      first = false
+      let web = find_page(desk, item.id).unwrap()
+      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + q(address_of(web))
+        + ",\"folded\":" + flag(item.folded) + ",\"x\":" + num(item.x) + ",\"y\":" + num(item.y)
+        + ",\"w\":" + num(item.w) + ",\"h\":" + num(item.h) + "}"
+    end for
+    out = out + "]}"
+    i = i + 1
+  end for
+  return out + "]"
+end fn
+
 fn bar_state(desk: session) -> text
   let d = desk.layout
   let mut tabs = "["
@@ -65,6 +90,7 @@ fn bar_state(desk: session) -> text
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
+  if desk.overlay == "overview" then out = out + ",\"maps\":" + workspace_maps(desk) end if
   if desk.preview.is_some() then
     let review = encode_session(desk.preview.unwrap())
     if review.is_ok() then out = out + ",\"preview\":" + review.unwrap() end if

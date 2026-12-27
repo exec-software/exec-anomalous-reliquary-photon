@@ -8,6 +8,9 @@ evidence for the host, the browsing experience and the guest.
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
   tabs hold live, overlapping panels. Save and Open preserve portable
   layouts and addresses. See [the workspace decision](adr/0008-free-desktop.md).
+  The [workspace overview](adr/0009-workspace-overview.md) finds live
+  pages by workspace or address. Add selected saved workspaces to the
+  running session or explicitly confirm a full replacement.
   One command builds native and NIL VM executables.
 - Dimension stages the HTML, desk and application modules, matches explicit
   navigation operations and discovers the repeatable page in Reactor.

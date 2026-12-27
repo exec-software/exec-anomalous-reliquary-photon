@@ -202,7 +202,36 @@ fn invalid_commands()
   check(d.spaces.len() == 1 and front(d) == 2, "exhausted identifier wrapped")
 end fn
 
+fn overview_actions()
+  let d = new_desktop()
+  for command in ["new", "new", "fold 1", "stage 2", "desk-new", "new"]
+    run(d, command)
+  end for
+  let before = d.strip.generation
+  for bad in ["map desk-1 3 jump", "map desk-1 1 send desk-1", "map desk-2 3 jump extra",
+    "map desk-2 3 send gone", "map gone 3 drop", "map desk-1 23 send new", "map desk-2 3"]
+    refuse(d, bad)
+  end for
+  check(d.strip.generation == before and front(d) == 3, "stale map selected a different desk")
+  run(d, "map desk-1 1 jump")
+  check(front(d) == 1 and not locate(d, 1).unwrap().folded and current_space(d).stage == 0, "jump behind Stage")
+  run(d, "map desk-2 3 send desk-1")
+  check(front(d) == 3 and d.spaces[1].panels.len() == 0, "move from background desk")
+  run(d, "map desk-1 1 send new")
+  check(d.spaces.len() == 3 and front(d) == 1 and d.next_panel == 3, "transfer into new desk without extra page")
+  run(d, "map desk-1 2 fold")
+  run(d, "map desk-1 3 drop")
+  check(front(d) == 1 and d.spaces[0].panels.len() == 1 and d.spaces[0].panels[0].folded, "background controls")
+  refuse(d, "map desk-1 1 jump")
+  while d.spaces.len() < 10
+    run(d, "desk-new")
+  end while
+  refuse(d, "map desk-3 1 send new")
+  check(d.spaces[2].panels.len() == 1 and d.spaces.len() == 10, "refused transfer lost its panel")
+end fn
+
 fn main() -> i32
+  overview_actions()
   workspace_lifecycle()
   panel_actions()
   transfers()

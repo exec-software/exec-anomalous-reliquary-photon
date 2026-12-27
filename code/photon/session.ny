@@ -15,6 +15,7 @@ import photon.address
 import photon.history
 import photon.workspaces
 import photon.archive
+import photon.composition
 
 # The chrome has its own HTML control and queue. Only its messages reach
 # dispatch. Page events can suggest a URL, never a browser action.
@@ -245,19 +246,8 @@ pub fn restore(desk: session) -> text
   # Reserve extra frames while the entire old session is still usable.
   # Recycle only application-owned frames. Each site gets a fresh WebView.
   let next = new_session(desk.provider, desk.root, desk.confirm)
-  let mut i = desk.pages.len()
-  while i < saved.pages.len()
-    if mount_panel(next, saved.pages[i].id) != "" then
-      let cleaned = close_tabs(next)
-      desk.note = "Could not open the session. Your workspaces are unchanged."
-      desk.preview = Option.None
-      desk.overlay = ""
-      invalidate(desk)
-      return ""
-    end if
-    i = i + 1
-  end while
-  i = 0
+  if not reserve_frames(desk, next, saved.pages, desk.pages.len()) then return "" end if
+  let mut i = 0
   for tab in desk.pages
     if i < saved.pages.len() then
       let issue = release(tab)
@@ -275,13 +265,54 @@ pub fn restore(desk: session) -> text
   desk.reset = desk.epoch
   desk.restored = desk.epoch
   desk.light = saved.light
+  return present_session(desk, saved.pages)
+end fn
+
+fn reserve_frames(desk: session, next: session, pages: array<saved_page>, offset: i32) -> bool
+  let mut i = offset
+  while i < pages.len()
+    if mount_panel(next, pages[i].id) != "" then
+      let cleaned = close_tabs(next)
+      desk.note = "Could not open the session. Your workspaces are unchanged."
+      desk.preview = Option.None
+      desk.overlay = ""
+      invalidate(desk)
+      return false
+    end if
+    i = i + 1
+  end while
+  return true
+end fn
+
+fn add_workspaces(desk: session, selection: text) -> text
+  if desk.preview.is_none() then return "" end if
+  let plan = photon.composition::combine(desk.layout, desk.preview.unwrap(), selection)
+  if plan.is_error() then
+    desk.note = plan.unwrap_error()
+    return ""
+  end if
+  let imported = plan.unwrap()
+  let next = new_session(desk.provider, desk.root, desk.confirm)
+  if not reserve_frames(desk, next, imported.pages, 0) then return "" end if
+  # Publish only after all frames exist. Retain site views, history, drafts
+  # and the running theme. Only newly bound addresses get a first visit.
+  for tab in next.pages
+    desk.pages.push(tab)
+  end for
+  desk.layout = imported.layout
+  invalidate(desk)
+  desk.reset = desk.epoch
+  return present_session(desk, imported.pages)
+end fn
+
+fn present_session(desk: session, pages: array<saved_page>) -> text
   desk.overlay = ""
   desk.preview = Option.None
   desk.observed = 0
   desk.order = ""
   desk.focus = false
   desk.dirty = true
-  for item in saved.pages
+  for item in pages
     if item.url != "" then
       let opened = navigate_to(desk, find_page(desk, item.id).unwrap(), item.url)
       if opened != "" then return opened end if
@@ -396,6 +427,7 @@ pub fn dispatch(desk: session, command: text) -> text
     desk.reset = desk.epoch
     if dragging then return "" end if
     if desk.overlay != "" then
+      desk.focus = false
       desk.overlay = ""
       desk.preview = Option.None
       return ""
@@ -410,11 +442,49 @@ pub fn dispatch(desk: session, command: text) -> text
     return ""
   end if
   if desk.overlay == "restore" then
+    if starts_with(command, "add ") then return add_workspaces(desk, command.substr(4, command.len() - 4)) end if
+    if command == "replace" then
+      desk.overlay = "replace"
+      desk.focus = true
+      invalidate(desk)
+    end if
+    return ""
+  end if
+  if desk.overlay == "replace" then
     if command == "accept" then return restore(desk) end if
+    if command == "review" then
+      desk.overlay = "restore"
+      desk.focus = true
+      invalidate(desk)
+    end if
+    return ""
+  end if
+  # A global panel shortcut must never close or navigate a hidden page.
+  if desk.overlay == "confirm-close" and command != "desk-close" then return "" end if
+  if command == "desk-close" and desk.overlay != "confirm-close" then return "" end if
+  if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home"
+    or command == "back" or command == "forward") then
+    return ""
+  end if
+  if starts_with(command, "map ") then
+    if desk.overlay != "overview" then return "" end if
+    let issue = apply_layout(desk.layout, command)
+    if issue != "" then
+      desk.note = issue
+      return ""
+    end if
+    desk.observed = 0
+    invalidate(desk)
+    if ends_with(command, " jump") then
+      desk.overlay = ""
+      desk.focus = false
+    end if
+    if ends_with(command, " drop") then return prune(desk) end if
     return ""
   end if
   if command == "overview" or command == "confirm-close" then
     if desk.overlay == command then desk.overlay = "" else desk.overlay = command end if
+    desk.focus = desk.overlay != ""
     invalidate(desk)
     return ""
   end if

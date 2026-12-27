@@ -33,7 +33,7 @@ session. No SDK is needed to run a packaged copy.
 | New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
 | Select a workspace | Alt+1 through Alt+0 |
 | Previous or next workspace | Shift+Alt+Left or Shift+Alt+Right |
-| See panels and move one to another workspace | Ctrl+E |
+| Find or move a panel across workspaces | Ctrl+E |
 | Reload or show the local start page | Ctrl+R or Ctrl+H |
 | Stage one panel or compare the front two | Ctrl+Shift+F or Ctrl+Shift+S |
 | Return to the free layout | Escape |
@@ -51,21 +51,35 @@ scheme for a single-label intranet host and use punycode for international
 hostnames. Submitting search terms sends them to DuckDuckGo. The local
 start page makes no search requests as you type.
 
+## Finding a page
+
+Click **Photon** or press **Ctrl+E**. Each diagram shows a workspace’s
+free layout, including panels covered by other pages. Type part of the
+workspace name or page address. The filter runs locally. Use **↑** and
+**↓** to choose a result and **Enter** to bring that live panel forward.
+Use **Move to…** to send a panel to an existing or new workspace.
+**Escape** returns to your desktop.
+
+![The workspace overview with three live layouts](docs/workspaces.png)
+
 ## Saving your work
 
 Try [Optics.photon](examples/Optics.photon) with **Ctrl+O**. It opens
 Wikipedia’s article on photons next to a start page. Two more workspaces
-are ready for reading and projects. Review the address and choose
-**Open session** to visit it.
+are ready for reading and projects. Review the address, select the
+workspaces you want and choose **Add to session**.
 
 Save writes a plain-text `.photon` file with up to ten workspaces and
 twelve panels in total. It records names, current addresses, theme,
 placement, stacking order, presentation and selection. URLs may contain
 private information. Choose where to store the file accordingly.
 
-Open reviews the names and addresses before replacing the current
-workspaces. Accepting makes fresh visits to the saved addresses. The file
-contains no cookies, history, form contents, scroll positions or grants.
+Adding workspaces keeps your open pages and theme. Only the selected
+workspaces make fresh visits to their saved addresses. To start over,
+select all workspaces, choose **Replace session…** and confirm. That closes
+the current pages and restores the complete file, including its theme.
+
+The file contains no cookies, history, form contents, scroll positions or grants.
 All workspaces share the running process’s temporary WebKit session.
 Photon does not automatically save or reopen workspaces on exit.
 
@@ -130,11 +144,12 @@ workspace and session file tests. `smoke` includes those checks and drives
 the real GUI in both execution modes. It requires Python 3, Xvfb, xauth and xdotool. The test
 server listens only on loopback.
 
-For release checks, run the native file chooser test and the full live
-panel test. The last test needs enough memory for 25 mounted WebViews.
+For release checks, test whole-session replacement, selective import
+and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
 python3 -B tests/sessions.py
+python3 -B tests/combine.py
 python3 -B tests/capacity.py
 ```
 
@@ -142,7 +157,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 `tests/browser.py` to exercise a packaged launcher instead of the build.
 
 [Release gates](docs/roadmap.md) · [Linux host](docs/adr/0006-linux-browser.md) ·
-[Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) · [Contributing](seed.md)
+[Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) ·
+[Overview and imports](docs/adr/0009-workspace-overview.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

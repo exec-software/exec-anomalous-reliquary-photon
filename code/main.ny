@@ -65,6 +65,7 @@ fn open_file(desk: session, path: text)
   end if
   desk.preview = Option.Some(parsed.unwrap())
   desk.overlay = "restore"
+  desk.focus = true
   invalidate(desk)
 end fn
 
@@ -93,7 +94,7 @@ end fn
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
   if command == "save" or command == "load" then
-    if desk.preview.is_some() then return "" end if
+    if desk.preview.is_some() or desk.overlay == "confirm-close" then return "" end if
     desk.overlay = ""
     desk.note = ""
     desk.dirty = true
