@@ -9,6 +9,7 @@ import nil.std.text
 import nil.std.nildata
 import nil.std.ui
 import nilwebview
+import nilwebview.browser
 import anomalous.html
 import photon.address
 import photon.history
@@ -20,7 +21,18 @@ pub struct page
   frame: Widget
   slot: Widget
   view: Option<html_control>
+  confirm: bool
   log: history_state
+  # Keep the last committed document separate from a typed URL. WebKit can
+  # return to the previous URI when a provisional navigation fails.
+  uri: text
+  target: text
+  queued: text
+  engine: bool
+  # -1 shows Home before the first web entry, +1 after pressing Home.
+  home: i32
+  loading: bool
+  committed: bool
   busy: bool
   problem: text
   request: text
@@ -29,6 +41,7 @@ end struct
 
 pub struct session
   provider: text
+  confirm: bool
   root: Widget
   pages: array<page>
   active: i32
@@ -39,9 +52,9 @@ pub struct session
   quit: bool
 end struct
 
-pub fn new_session(provider: text, root: Widget) -> session
+pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
-    provider: provider, root: root, pages: [], active: 0, serial: 0, companion: 0,
+    provider: provider, confirm: confirm, root: root, pages: [], active: 0, serial: 0, companion: 0,
     dirty: true, focus: true, quit: false
   }
 end fn
@@ -69,6 +82,7 @@ pub fn new_tab(desk: session) -> text
   desk.active = desk.pages.len()
   desk.pages.push(page {
     id: desk.serial, frame: frame, slot: slot, view: Option.None, log: new_history(),
+    confirm: desk.confirm, uri: "", target: "", queued: "", engine: false, home: 0, loading: false, committed: false,
     busy: false, problem: "", request: "", warning: ""
   })
   desk.dirty = true
@@ -78,6 +92,9 @@ end fn
 
 fn release(tab: page) -> text
   tab.busy = false
+  tab.engine = false
+  tab.queued = ""
+  tab.loading = false
   if tab.view.is_some() then
     let closed = close_html(tab.view.unwrap())
     if closed.is_error() then return closed.unwrap_error() end if
@@ -120,8 +137,28 @@ fn failed(tab: page, message: text) -> text
   return release(tab)
 end fn
 
+pub fn address_of(tab: page) -> text
+  if tab.confirm then return current(tab.log) end if
+  if tab.home != 0 then return "" end if
+  if tab.queued != "" then return tab.queued end if
+  if tab.target != "" then return tab.target end if
+  return tab.uri
+end fn
+
+pub fn has_back(tab: page) -> bool
+  if tab.confirm then return can_back(tab.log) end if
+  return tab.home == 1 or (tab.home == 0 and address_of(tab) != "")
+end fn
+
+pub fn has_forward(tab: page) -> bool
+  if tab.confirm then return can_forward(tab.log) end if
+  if tab.home != 0 then return tab.home == -1 end if
+  if not tab.engine then return false end if
+  return browser_can_forward(tab.view.unwrap().surface).unwrap_or(false)
+end fn
+
 fn start_load(tab: page) -> text
-  let result = load_web(tab.view.unwrap(), current(tab.log))
+  let result = load_web(tab.view.unwrap(), address_of(tab))
   if result.is_error() then return failed(tab, result.unwrap_error()) end if
   return ""
 end fn
@@ -132,16 +169,17 @@ fn display(desk: session, tab: page) -> text
   tab.problem = ""
   tab.request = ""
   tab.warning = ""
-  if current(tab.log) == "" then desk.companion = 0 end if
-  if current(tab.log) == "" or tab.busy then
+  if address_of(tab) == "" then desk.companion = 0 end if
+  if address_of(tab) == "" or tab.busy then
     let issue = release(tab)
     if issue != "" then return issue end if
   end if
-  if current(tab.log) == "" then
+  if address_of(tab) == "" then
     desk.focus = true
     return ""
   end if
   tab.busy = true
+  tab.committed = false
   if tab.view.is_none() then
     let mounted = mount_html(desk.provider, tab.slot)
     if mounted.is_error() then return failed(tab, mounted.unwrap_error()) end if
@@ -152,12 +190,30 @@ fn display(desk: session, tab: page) -> text
 end fn
 
 fn navigate_to(desk: session, tab: page, address: text) -> text
-  let added = visit(tab.log, address)
+  if tab.confirm then
+    let added = visit(tab.log, address)
+  else
+    tab.home = 0
+    if address == "" then
+      tab.uri = ""
+    else if tab.engine and (tab.loading or tab.view.unwrap().pending != 0) then
+      # The page may be visible before its subresources finish. Keep the
+      # engine and its history, then issue the latest address when idle.
+      tab.queued = address
+      let stopped = browser_stop(tab.view.unwrap().surface)
+      if stopped.is_error() then
+        tab.queued = ""
+        tab.warning = stopped.unwrap_error()
+      end if
+      return ""
+    end if
+    tab.target = address
+  end if
   return display(desk, tab)
 end fn
 
 pub fn visible_page(tab: page) -> bool
-  return not tab.busy and tab.problem == "" and current(tab.log) != "" and tab.view.is_some()
+  return not tab.busy and tab.problem == "" and address_of(tab) != "" and tab.view.is_some()
 end fn
 
 # A pair uses the actual two views. Changing which tab receives commands
@@ -185,6 +241,11 @@ pub fn dispatch(desk: session, command: text) -> text
   if desk.quit then return "" end if
   let tab = desk.pages[desk.active]
   desk.dirty = true
+  if not tab.confirm then
+    if command == "back" or command == "forward" or command == "home" or command == "reload" or command == "stop" then
+      return engine_action(desk, tab, command)
+    end if
+  end if
   if command == "quit" then
     desk.quit = true
   else if command == "new" then
@@ -207,7 +268,7 @@ pub fn dispatch(desk: session, command: text) -> text
           desk.companion = 0
         end if
         desk.active = i
-        desk.focus = current(desk.pages[i].log) == ""
+        desk.focus = address_of(desk.pages[i]) == ""
         return ""
       end if
       i = i + 1
@@ -250,7 +311,7 @@ pub fn decode_text(payload: text) -> text
   return text_value(parsed.unwrap()).unwrap_or("")
 end fn
 
-pub fn poll_page(desk: session, tab: page) -> text
+fn pump_content(desk: session, tab: page) -> text
   if tab.view.is_none() then return "" end if
   let view = tab.view.unwrap()
   let result = poll_html(view)
@@ -265,10 +326,19 @@ pub fn poll_page(desk: session, tab: page) -> text
   match event.kind
     nilwebview::EventKind.Ready ->
       desk.dirty = true
+      if not tab.confirm then
+        let enabled = enable_browser(view.surface)
+        if enabled.is_error() then return failed(tab, enabled.unwrap_error()) end if
+        tab.engine = true
+      end if
       let shown = show_html(view)
       if shown.is_error() then return failed(tab, shown.unwrap_error()) end if
       return start_load(tab)
     nilwebview::EventKind.NavigationCompleted ->
+      if tab.engine and tab.target != "" then
+        tab.uri = browser_uri(view.surface).unwrap_or(tab.target)
+        tab.target = ""
+      end if
       tab.busy = false
     nilwebview::EventKind.NavigationRequested ->
       if tab.request == "" then
@@ -281,6 +351,14 @@ pub fn poll_page(desk: session, tab: page) -> text
       end if
     nilwebview::EventKind.NavigationFailed ->
       desk.dirty = true
+      if not tab.confirm then
+        tab.busy = false
+        tab.loading = false
+        if view.terminal then return failed(tab, "Connection timed out.") end if
+        if tab.committed then return "" end if
+        tab.problem = "The page could not load. Check the address and your connection."
+        return ""
+      end if
       # A cancelled request can be reported after the failed operation.
       # Keep its queue alive so that either ordering offers the same choice.
       match event.failure_kind
@@ -303,5 +381,124 @@ pub fn poll_page(desk: session, tab: page) -> text
     _ -> return ""
   end match
   desk.dirty = true
+  return ""
+end fn
+
+fn engine_action(desk: session, tab: page, action: text) -> text
+  tab.warning = ""
+  tab.queued = ""
+  if action == "home" or (action == "back" and not tab.engine) then
+    desk.focus = true
+    desk.companion = 0
+    if not tab.engine or tab.busy or tab.problem != "" then return navigate_to(desk, tab, "") end if
+    if tab.home == 0 then tab.home = 1 end if
+    return ""
+  end if
+  if tab.home != 0 then
+    if (action == "back" and tab.home == 1) or (action == "forward" and tab.home == -1) then
+      tab.home = 0
+    end if
+    return ""
+  end if
+  if action == "stop" then
+    if tab.engine then
+      let stopped = browser_stop(tab.view.unwrap().surface)
+      if stopped.is_error() then tab.warning = stopped.unwrap_error() end if
+    end if
+    if tab.busy then return failed(tab, "Loading stopped.") end if
+    return ""
+  end if
+  if tab.problem != "" and tab.target != "" then
+    if action == "reload" then return display(desk, tab) end if
+    if action == "back" then
+      if tab.uri == "" then return navigate_to(desk, tab, "") end if
+      tab.target = ""
+      tab.problem = ""
+      return ""
+    end if
+  end if
+  if not tab.engine then
+    if action == "reload" and address_of(tab) != "" then return display(desk, tab) end if
+    return ""
+  end if
+  let surface = tab.view.unwrap().surface
+  if action == "back" then
+    let prior = browser_can_back(surface)
+    if prior.is_error() then return failed(tab, prior.unwrap_error()) end if
+    if not prior.unwrap() then
+      tab.home = -1
+      desk.companion = 0
+      desk.focus = true
+      tab.problem = ""
+      return ""
+    end if
+    let previous = browser_back(surface)
+    if previous.is_error() then tab.warning = previous.unwrap_error() end if
+  else if action == "forward" then
+    let next = browser_forward(surface)
+    if next.is_error() then tab.warning = next.unwrap_error() end if
+  else if action == "reload" then
+    let reloaded = browser_reload(surface)
+    if reloaded.is_error() then tab.warning = reloaded.unwrap_error() end if
+  end if
+  return ""
+end fn
+
+# The control pump matches explicit operations. WebKit reports top-level
+# navigation independently, including history and same-document URL changes.
+# Never turn a notification into a new request or a replay of a submitted form.
+pub fn poll_page(desk: session, tab: page) -> text
+  let issue = pump_content(desk, tab)
+  if issue != "" or not tab.engine then return issue end if
+  let surface = tab.view.unwrap().surface
+  while true
+    let answer = poll_browser_event(surface)
+    if answer.is_error() then
+      desk.dirty = true
+      return failed(tab, answer.unwrap_error())
+    end if
+    let pending = answer.unwrap()
+    if pending.is_none() then
+      if tab.queued != "" and not tab.loading and tab.view.unwrap().pending == 0 then
+        let destination = tab.queued
+        tab.queued = ""
+        tab.busy = false
+        desk.dirty = true
+        return navigate_to(desk, tab, destination)
+      end if
+      return ""
+    end if
+    let change = pending.unwrap()
+    desk.dirty = true
+    if change.uri.len() > 32768 then return failed(tab, "The page address is too long to display.") end if
+    match change.kind
+      BrowserEventKind.Started ->
+        tab.committed = false
+        tab.loading = true
+        tab.problem = ""
+      BrowserEventKind.Redirected -> tab.loading = true
+      BrowserEventKind.Committed ->
+        tab.committed = true
+        tab.target = ""
+        tab.uri = change.uri
+        tab.busy = false
+        tab.problem = ""
+      BrowserEventKind.URIChanged ->
+        if not tab.loading and tab.target == "" then tab.uri = change.uri end if
+      BrowserEventKind.Finished ->
+        tab.target = ""
+        tab.loading = false
+        tab.busy = false
+        tab.uri = change.uri
+      BrowserEventKind.Failed ->
+        tab.busy = false
+        tab.loading = false
+        # Back can restore an interrupted document with a committed DOM
+        # and a cancelled subresource. Keep the document interactive.
+        if not tab.committed then
+          tab.problem = "The page could not load. Check the address and your connection."
+        end if
+    end match
+  end while
   return ""
 end fn

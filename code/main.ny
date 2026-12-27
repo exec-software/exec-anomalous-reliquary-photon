@@ -13,11 +13,11 @@ import nilwebview
 import anomalous.html
 import anomalous.application
 import photon.session
-import photon.history
 
 struct shell
   host: nil.std.ui::Window
   panel: Widget
+  bar_slot: Widget
   chrome: html_control
   loaded: bool
   painting: i64
@@ -54,12 +54,13 @@ fn state_json(desk: session) -> text
   let mut tabs = "["
   for tab in desk.pages
     if tabs != "[" then tabs = tabs + "," end if
-    tabs = tabs + "[" + Convert.i32_to_text(tab.id) + "," + quoted(current(tab.log)) + "," + flag(tab.busy) + "," + flag(tab.request != "") + "]"
+    tabs = tabs + "[" + Convert.i32_to_text(tab.id) + "," + quoted(address_of(tab)) + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "]"
   end for
   let active = desk.pages[desk.active]
   return "{\"tabs\":" + tabs + "],\"active\":" + Convert.i32_to_text(desk.active)
+    + ",\"cover\":" + flag(active.busy) + ",\"confirm\":" + flag(desk.confirm)
     + ",\"pair\":" + Convert.i32_to_text(desk.companion)
-    + ",\"back\":" + flag(can_back(active.log)) + ",\"forward\":" + flag(can_forward(active.log))
+    + ",\"back\":" + flag(has_back(active)) + ",\"forward\":" + flag(has_forward(active))
     + ",\"request\":" + quoted(active.request) + ",\"warning\":" + quoted(active.warning)
     + ",\"problem\":" + quoted(active.problem) + ",\"focus\":" + flag(desk.focus) + "}"
 end fn
@@ -82,6 +83,14 @@ fn refresh(ui: shell, desk: session) -> text
     let shown = set_visible(tab.frame, not full and (active.id == tab.id or desk.companion == tab.id))
     if shown.is_error() then return shown.unwrap_error() end if
   end for
+  if desk.focus then
+    # GTK keyboard focus must move between mounted views before the
+    # trusted document can select its input after a page takes focus.
+    let focused = focus_widget(ui.bar_slot)
+    if focused.is_error() then
+      return "Could not focus the browser controls. Check the NIL SDK. " + focused.unwrap_error()
+    end if
+  end if
   let update = evaluate_function(ui.chrome.surface, "return photon(" + state_json(desk) + ");")
   if update.is_error() then return update.unwrap_error() end if
   ui.painting = update.unwrap().id
@@ -164,7 +173,7 @@ fn run(ui: shell, desk: session, markup: text, input: text) -> text
   return ""
 end fn
 
-fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text) -> text
+fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, confirm: bool) -> text
   let root = window_root(host)
   let keys: array<Widget> = []
   let menu = create_menu(host, "Photon")
@@ -187,14 +196,14 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text) ->
   let mounted = mount_html(provider, slot.unwrap())
   if mounted.is_error() then return mounted.unwrap_error() end if
   let ui = shell {
-    host: host, panel: panel.unwrap(), chrome: mounted.unwrap(),
+    host: host, panel: panel.unwrap(), bar_slot: slot.unwrap(), chrome: mounted.unwrap(),
     loaded: false, painting: 0, keys: keys
   }
-  let row = create_row(root)
-  if row.is_error() then return row.unwrap_error() end if
-  let gap = set_spacing(row.unwrap(), 1)
+  let page_slot = create_row(root)
+  if page_slot.is_error() then return page_slot.unwrap_error() end if
+  let gap = set_spacing(page_slot.unwrap(), 1)
   if gap.is_error() then return gap.unwrap_error() end if
-  let desk = new_session(provider, row.unwrap())
+  let desk = new_session(provider, page_slot.unwrap(), confirm)
   let issue = run(ui, desk, markup, input)
   let tabs_issue = close_tabs(desk)
   let closed = close_html(ui.chrome)
@@ -205,16 +214,23 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text) ->
 end fn
 
 fn launch() -> text
-  if arg_count() < 3 or arg_count() > 4 then return "Use the photon launcher." end if
+  if arg_count() < 3 or arg_count() > 5 then return "Use the photon launcher." end if
   let issue = check_package(arg(1))
   if issue != "" then return issue end if
   let markup = read_text(arg(2))
   if markup.is_error() then return markup.unwrap_error() end if
   let mut input = ""
-  if arg_count() == 4 then input = arg(3) end if
+  let mut first = 3
+  let mut confirm = false
+  if arg_count() > 3 and arg(3) == "--confirm" then
+    confirm = true
+    first = 4
+  end if
+  if arg_count() > first + 1 then return "Pass a single web address." end if
+  if arg_count() > first then input = arg(first) end if
   let host = nil.std.ui::create_window("Photon", 1180, 780)
   if host.is_error() then return host.unwrap_error() end if
-  let result = start(host.unwrap(), arg(0), markup.unwrap(), input)
+  let result = start(host.unwrap(), arg(0), markup.unwrap(), input, confirm)
   let closed = nil.std.ui::close_window(host.unwrap())
   if result != "" then return result end if
   if closed.is_error() then return closed.unwrap_error() end if

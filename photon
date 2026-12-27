@@ -27,31 +27,42 @@ build_photon() {
   require_sdk
   local module
   for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
-      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/mount.matrix"; do
+      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix"; do
     [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
   done
   mkdir -p "$out"
-  # Use a single local include root for nilbuild and the editor. No SDK edits.
-  local stage
-  stage=$(mktemp -d "$void/.imports.XXXXXXXX")
-  mkdir "$stage/anomalous"
-  cp "$DIMENSION_DIR/code/anomalous.application/open.ny" "$stage/anomalous/application.ny"
-  cp "$DIMENSION_DIR/code/anomalous.html/open.ny" "$stage/anomalous/html.ny"
-  cp -R "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" "$stage/"
-  if ! diff -qr "$stage" "$void/imports" >/dev/null 2>&1; then
-    if [[ -e $void/imports ]]; then mv -T "$void/imports" "$stage.old"; fi
-    mv -T "$stage" "$void/imports"
-    rm -rf -- "$stage.old"
-  else
-    rm -rf -- "$stage"
+  # Reuse a source launch only if the project, SDK and imports still match.
+  local stamp stage
+  stamp=$({
+    sha256sum photon scripts/dependencies.sh nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
+    find code "$DIMENSION_DIR/code" "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" \
+      -type f \( -name '*.ny' -o -name '*.matrix' -o -name '*.nildata' \) -print0 |
+      LC_ALL=C sort -z | xargs -0 sha256sum
+  } | sha256sum)
+  if [[ ${1:-} = reuse && -x $out/photon.native && -s $out/photon.nil &&
+        -f $out/inputs && $(<"$out/inputs") = "$stamp" && -d $void/imports ]]; then
+    return
   fi
+  mkdir -p "$void"
+  stage=$(mktemp -d "$void/.imports.XXXXXXXX")
+  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application; then
+    rm -rf -- "$stage"
+    fail "Dimension could not stage the browser imports."
+  fi
+  cp -R "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" "$stage/checked/"
+  if ! diff -qr "$stage/checked" "$void/imports" >/dev/null 2>&1; then
+    if [[ -e $void/imports ]]; then mv -T "$void/imports" "$stage/old"; fi
+    mv -T "$stage/checked" "$void/imports"
+  fi
+  rm -rf -- "$stage"
   if ! "$NIL_SDK/nilbuild" build --project nil.project.nildata --sdk "$NIL_SDK" \
       --target all --no-bundle >"$out/compile.log" 2>&1; then
     cat "$out/compile.log" >&2
     exit 1
   fi
   [[ -s $out/photon.nil && -x $out/photon.native ]] || fail "Missing build output."
-  echo "Built Photon for the NIL VM and native Linux."
+  printf '%s\n' "$stamp" > "$out/inputs"
+  echo "Built Photon for the NIL VM and native Linux." >&2
 }
 check_photon() {
   build_photon
@@ -79,8 +90,9 @@ package_photon() {
   install -m755 scripts/launch.sh "$target/photon"
   install -m755 "$out/photon.native" "$target/lib/photon"
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
-  cp code/photon.nildata code/field.html "$target/share/"
-  cp readme.md notice.md contributors.md license version "$target/"
+  cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
+  cp docs/linux-package.md "$target/readme.md"
+  cp notice.md contributors.md license version "$target/"
   cp "$NIL_SDK/LICENSE" "$target/share/licenses/nil"
   cp "$DIMENSION_DIR/license" "$target/share/licenses/dimension"
   cp "$NILWEB_SRC/../LICENSE" "$target/share/licenses/web"
@@ -93,18 +105,19 @@ case ${1:-run} in
   check) check_photon; exit ;;
   smoke) require_provider; check_photon; exec python3 tests/browser.py ;;
   package) [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"; package_photon "$2"; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [ADDRESS] | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
+  --version) cat version; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--confirm] [ADDRESS] | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;
 esac
-(( $# <= 1 )) || fail "Quote a search phrase or pass a single address."
+if (( $# > 1 )) && [[ $# != 2 || $1 != --confirm ]]; then
+  fail "Quote a search phrase or pass a single address."
+fi
 require_provider
 args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
+build_photon reuse
 if [[ $route = vm ]]; then
-  require_sdk
-  [[ -s $out/photon.nil ]] || build_photon
   exec "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/photon.nil" -- "${args[@]}"
 fi
-[[ -x $out/photon.native ]] || build_photon
 exec "$out/photon.native" "${args[@]}"

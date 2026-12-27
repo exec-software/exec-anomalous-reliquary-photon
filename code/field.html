@@ -46,6 +46,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 #location:focus-within { border-bottom-color: var(--accent) }
 #location>svg { width: 14px; color: var(--dim) }
 #address { font-size: 14px }
+#confirm { color: var(--accent); font-size: 12px; padding-left: 4px }
 #new { padding: 0 8px; font-size: 13px }
 #tabs { height: 32px; padding: 0 12px; gap: 5px; background: var(--wash) }
 .tab { height: 100%; min-width: 0; flex: 0 1 210px; display: flex; align-items: center;
@@ -115,6 +116,7 @@ body.loading #result>svg { animation: spin 2.5s linear infinite }
   <button id="reload" data-action="reload" title="Reload (Ctrl+R)" aria-label="Reload" disabled><svg viewBox="0 0 20 20"><path d="M16.5 8a7 7 0 1 0 0 4M16.5 3v5h-5"/></svg></button>
   <button id="stop" data-action="stop" title="Stop loading" aria-label="Stop loading" hidden><svg><use href="#cross"/></svg></button>
   <form id="location"><svg><use href="#globe"/></svg>
+    <span id="confirm" title="Ask before opening a requested address" hidden>Confirm</span>
     <input id="address" placeholder="Search or enter an address" aria-label="Address" spellcheck="false" autocomplete="off" dir="ltr">
     <button aria-label="Go" title="Go"><svg><use href="#arrow"/></svg></button>
   </form>
@@ -196,9 +198,11 @@ function drawTabs(tabs, active, pair) {
 function photon(state) {
   const [id, url, busy] = state.tabs[state.active];
   const changed = id !== selected || url !== address;
+  const editing = id === selected && document.activeElement === el('address') && el('address').value !== address;
   selected = id;
   address = url;
   pending = state.request;
+  el('confirm').hidden = !state.confirm;
   drawTabs(state.tabs, state.active, state.pair);
   el('pair').setAttribute('aria-pressed', String(state.pair !== 0));
   el('pair').disabled = !state.pair && (!url || state.tabs.length < 2 || busy || !!state.problem);
@@ -209,16 +213,16 @@ function photon(state) {
   el('reload').hidden = busy;
   el('stop').hidden = !busy;
   if (changed) {
-    el('address').value = url;
+    if (!editing) el('address').value = url;
     el('query').value = '';
   }
   el('notice').hidden = !pending && !state.warning;
   el('destination').textContent = pending || state.warning;
   el('destination').title = pending || state.warning;
-  el('message').textContent = pending ? 'Open this address?' : 'Check address';
+  el('message').textContent = pending ? 'Open this address?' : 'Photon';
   el('follow').hidden = !pending;
   el('follow').disabled = busy;
-  el('field').hidden = !!url && !busy && !state.problem;
+  el('field').hidden = !!url && !state.cover && !state.problem;
   el('start').hidden = el('foot').hidden = !!url;
   el('result').hidden = !url;
   el('status').textContent = busy ? 'Opening ' + title(url) : 'Page unavailable';
@@ -235,7 +239,9 @@ function photon(state) {
 for (const [form, input] of [['location','address'], ['search','query']]) {
   el(form).addEventListener('submit', event => {
     event.preventDefault();
-    send('open ' + el(input).value);
+    const value = el(input).value;
+    el(input).blur();
+    send('open ' + value);
   });
 }
 document.addEventListener('click', event => {
