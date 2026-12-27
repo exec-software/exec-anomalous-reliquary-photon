@@ -78,6 +78,9 @@ def exercise(edition, command, server):
                 # navigation here requires a free slot in the global budget.
                 xdo("key", "ctrl+n")
                 expect("/away")
+                # The old page hides before the other eleven views finish
+                # switching. Allow the new workspace to present its input.
+                time.sleep(4)
             # Ctrl+T already asks for address focus. Give WebKit time to
             # finish processing that change, then type directly in the bar.
             xdo("sleep", "2" if index >= 9 else "1", "mousemove", "--window", window,
@@ -122,9 +125,9 @@ def exercise(edition, command, server):
 
             # Release a slot, fill it with a distinct page, and make sure
             # the oldest page has survived both the refusal and replacement.
-            # The last tile's own close button names its panel even if GTK
-            # is still processing earlier changes of keyboard focus.
-            xdo("mousemove", "--window", window, "1163", "552", "click", "1", "sleep", "3")
+            # Close and New workspace use the same ordered host event queue.
+            # A caption click would race the keyboard shortcut on a busy VM.
+            xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+w", "sleep", "2")
             open_panel(LIMIT + 1)
             xdo("key", "alt+1")
             expect("/shown")
