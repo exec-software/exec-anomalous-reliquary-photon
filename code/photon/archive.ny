@@ -69,7 +69,7 @@ fn validate_snapshot(snapshot: saved_session) -> text
   if d.serial < 1 or d.next_panel < 0 then
     return bad_layout
   end if
-  if snapshot.pages.len() > 12 or active_desk(d.strip).is_error() then return bad_layout end if
+  if snapshot.pages.len() > panel_limit or active_desk(d.strip).is_error() then return bad_layout end if
   let seen: array<i32> = []
   let mut i = 0
   for space in d.spaces
@@ -82,7 +82,7 @@ fn validate_snapshot(snapshot: saved_session) -> text
       if d.spaces[j].id == space.id then return bad_layout end if
       j = j + 1
     end while
-    if space.panels.len() > 12 or not valid_stage(space) then return bad_layout end if
+    if space.panels.len() > panel_limit or not valid_stage(space) then return bad_layout end if
     for panel in space.panels
       if panel.id < 1 or panel.id > d.next_panel or not valid_geometry(panel.x, panel.y, panel.w, panel.h) then
         return bad_layout
@@ -196,7 +196,7 @@ pub fn decode_session(source: text) -> Result<saved_session, text>
     strip = added.unwrap()
     let items = field(row, "panels")
     let total = length_of(items)
-    if total < 0 or total + pages.len() > 12 then return Result.Error(bad_layout) end if
+    if total < 0 or total + pages.len() > panel_limit then return Result.Error(bad_layout) end if
     let panels: array<pane> = []
     let mut j: i64 = 0
     while j < total

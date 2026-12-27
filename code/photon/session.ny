@@ -13,12 +13,16 @@ import nilwebview.browser
 import anomalous.html
 import photon.address
 import photon.history
+import photon.workspaces
+import photon.archive
 
 # The chrome has its own HTML control and queue. Only its messages reach
 # dispatch. Page events can suggest a URL, never a browser action.
 pub struct page
   id: i32
   frame: Widget
+  stack: Widget
+  face: local_view
   slot: Widget
   view: Option<html_control>
   confirm: bool
@@ -39,55 +43,97 @@ pub struct page
   warning: text
 end struct
 
+pub struct local_view
+  slot: Widget
+  control: html_control
+  ready: bool
+  painting: i64
+  last: text
+end struct
+
+pub fn new_local(provider: text, area: Widget) -> Result<local_view, text>
+  let created = create_column(area)
+  if created.is_error() then return Result.Error(created.unwrap_error()) end if
+  let slot = created.unwrap()
+  let mounted = mount_html(provider, slot)
+  if mounted.is_error() then return Result.Error(mounted.unwrap_error()) end if
+  return Result.Ok(local_view {
+    slot: slot, control: mounted.unwrap(), ready: false, painting: 0, last: ""
+  })
+end fn
+
 pub struct session
   provider: text
   confirm: bool
   root: Widget
   pages: array<page>
-  active: i32
-  serial: i32
-  companion: i32
+  layout: desktop
+  light: bool
   dirty: bool
   focus: bool
   quit: bool
+  overlay: text
+  note: text
+  preview: Option<saved_session>
+  width: i32
+  height: i32
+  epoch: i64
+  order: text
+  observed: i32
+  drag: Option<pane>
+  reset: i64
 end struct
 
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
-    provider: provider, confirm: confirm, root: root, pages: [], active: 0, serial: 0, companion: 0,
-    dirty: true, focus: true, quit: false
+    provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
+    light: false, dirty: true, focus: false, quit: false, overlay: "", note: "",
+    preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0, drag: Option.None, reset: 0
   }
 end fn
 
-pub fn new_tab(desk: session) -> text
-  if desk.pages.len() >= 12 then
-    desk.pages[desk.active].warning = "Close a tab before opening another. The limit is 12."
-    desk.dirty = true
-    return ""
-  end if
-  let wrapper = create_scroll_area(desk.root)
-  if wrapper.is_error() then return wrapper.unwrap_error() end if
-  let frame = wrapper.unwrap()
-  let wide = set_expansion(frame, true, true)
-  if wide.is_error() then return wide.unwrap_error() end if
-  let created = create_column(frame)
-  if created.is_error() then return created.unwrap_error() end if
-  let slot = created.unwrap()
-  let expanded = set_expansion(slot, true, true)
-  if expanded.is_error() then return expanded.unwrap_error() end if
-  let hidden = set_visible(frame, false)
-  if hidden.is_error() then return hidden.unwrap_error() end if
-  desk.companion = 0
-  desk.serial = desk.serial + 1
-  desk.active = desk.pages.len()
-  desk.pages.push(page {
-    id: desk.serial, frame: frame, slot: slot, view: Option.None, log: new_history(),
-    confirm: desk.confirm, uri: "", target: "", queued: "", engine: false, home: 0, loading: false, committed: false,
+pub fn find_page(desk: session, id: i32) -> Option<page>
+  for tab in desk.pages
+    if tab.id == id then return Option.Some(tab) end if
+  end for
+  return Option.None
+end fn
+
+fn clean_panel(desk: session, id: i32, frame: Widget, stack: Widget, face: local_view, slot: Widget) -> page
+  return page {
+    id: id, frame: frame, stack: stack, face: face, slot: slot,
+    view: Option.None, log: new_history(), confirm: desk.confirm, uri: "", target: "",
+    queued: "", engine: false, home: 0, loading: false, committed: false,
     busy: false, problem: "", request: "", warning: ""
-  })
-  desk.dirty = true
-  desk.focus = true
+  }
+end fn
+
+fn prepare_panel(desk: session, id: i32, frame: Widget) -> text
+  # Move the frame and website together. Only the frame can issue commands.
+  let created = create_free_area(frame)
+  if created.is_error() then return created.unwrap_error() end if
+  let stack = created.unwrap()
+  let expanded = set_expansion(stack, true, true)
+  if expanded.is_error() then return expanded.unwrap_error() end if
+  let local = new_local(desk.provider, stack)
+  if local.is_error() then return local.unwrap_error() end if
+  let content = create_column(stack)
+  if content.is_error() then
+    let closed = close_html(local.unwrap().control)
+    return content.unwrap_error()
+  end if
+  desk.pages.push(clean_panel(desk, id, frame, stack, local.unwrap(), content.unwrap()))
   return ""
+end fn
+
+fn mount_panel(desk: session, id: i32) -> text
+  let wrapper = create_column(desk.root)
+  if wrapper.is_error() then return wrapper.unwrap_error() end if
+  let issue = prepare_panel(desk, id, wrapper.unwrap())
+  if issue != "" then
+    let removed = destroy_widget(wrapper.unwrap())
+  end if
+  return issue
 end fn
 
 fn release(tab: page) -> text
@@ -103,32 +149,141 @@ fn release(tab: page) -> text
   return ""
 end fn
 
+fn discard(tab: page) -> text
+  let issue = release(tab)
+  let closed = close_html(tab.face.control)
+  let removed = destroy_widget(tab.frame)
+  if issue != "" then return issue end if
+  if closed.is_error() then return closed.unwrap_error() end if
+  if removed.is_error() then return removed.unwrap_error() end if
+  return ""
+end fn
+
 pub fn close_tabs(desk: session) -> text
   let mut issue = ""
   for tab in desk.pages
-    let result = release(tab)
+    let result = discard(tab)
     if result != "" then issue = result end if
   end for
+  desk.pages = []
   return issue
 end fn
 
-fn remove_tab(desk: session, index: i32) -> text
-  let tab = desk.pages[index]
-  if index == desk.active or tab.id == desk.companion then desk.companion = 0 end if
-  let issue = release(tab)
-  if issue != "" then return issue end if
-  let removed = destroy_widget(tab.frame)
-  if removed.is_error() then return removed.unwrap_error() end if
-  let remaining: array<page> = []
-  for item in desk.pages
-    if item.id != tab.id then remaining.push(item) end if
+fn exists_in_layout(d: desktop, id: i32) -> bool
+  for space in d.spaces
+    for item in space.panels
+      if item.id == id then return true end if
+    end for
   end for
-  desk.pages = remaining
-  if desk.pages.len() == 0 then
-    desk.quit = true
-  else if index < desk.active or desk.active == desk.pages.len() then
-    desk.active = desk.active - 1
+  return false
+end fn
+
+fn prune(desk: session) -> text
+  let keep: array<page> = []
+  for tab in desk.pages
+    if exists_in_layout(desk.layout, tab.id) then
+      keep.push(tab)
+    else
+      let issue = discard(tab)
+      if issue != "" then return issue end if
+    end if
+  end for
+  desk.pages = keep
+  return ""
+end fn
+
+pub fn invalidate(desk: session)
+  desk.epoch = desk.epoch + 1
+  desk.drag = Option.None
+  desk.dirty = true
+end fn
+
+pub fn arrange(desk: session, command: text) -> text
+  desk.dirty = true
+  if command == "new" then
+    let problem = panel_limit_error(desk.layout)
+    if problem != "" then
+      desk.note = problem
+      return ""
+    end if
+    # Reserve the view before publishing the panel ID or changing Stage.
+    if mount_panel(desk, desk.layout.next_panel + 1) != "" then
+      desk.note = "Cannot open another panel. Close a panel and try again."
+      return ""
+    end if
   end if
+  let before = desk.layout.strip.generation
+  let problem = apply_layout(desk.layout, command)
+  if problem != "" then
+    desk.note = problem
+    return ""
+  end if
+  if desk.layout.strip.generation != before or command == "desk-close" then
+    desk.focus = false
+    desk.observed = 0
+  end if
+  if not starts_with(command, "pick ") then invalidate(desk) end if
+  if command == "desk-new" and desk.pages.len() < panel_limit then return arrange(desk, "new") end if
+  if command == "new" or command == "desk-new" then desk.focus = true end if
+  if command == "desk-close" or starts_with(command, "drop ") then return prune(desk) end if
+  return ""
+end fn
+
+pub fn snapshot(desk: session) -> Result<text, text>
+  let pages: array<saved_page> = []
+  for tab in desk.pages
+    pages.push(saved_page { id: tab.id, url: address_of(tab) })
+  end for
+  return encode_session(saved_session { layout: desk.layout, pages: pages, light: desk.light })
+end fn
+
+pub fn restore(desk: session) -> text
+  if desk.preview.is_none() then return "" end if
+  let saved = desk.preview.unwrap()
+  # Reserve extra frames while the entire old session is still usable.
+  # Recycle only application-owned frames. Each site gets a fresh WebView.
+  let next = new_session(desk.provider, desk.root, desk.confirm)
+  let mut i = desk.pages.len()
+  while i < saved.pages.len()
+    if mount_panel(next, saved.pages[i].id) != "" then
+      let cleaned = close_tabs(next)
+      desk.note = "Could not open the session. Your workspaces are unchanged."
+      desk.preview = Option.None
+      desk.overlay = ""
+      invalidate(desk)
+      return ""
+    end if
+    i = i + 1
+  end while
+  i = 0
+  for tab in desk.pages
+    if i < saved.pages.len() then
+      let issue = release(tab)
+      if issue != "" then return issue end if
+      next.pages.push(clean_panel(desk, saved.pages[i].id, tab.frame, tab.stack, tab.face, tab.slot))
+    else
+      let issue = discard(tab)
+      if issue != "" then return issue end if
+    end if
+    i = i + 1
+  end for
+  desk.pages = next.pages
+  desk.layout = saved.layout
+  invalidate(desk)
+  desk.reset = desk.epoch
+  desk.light = saved.light
+  desk.overlay = ""
+  desk.preview = Option.None
+  desk.observed = 0
+  desk.order = ""
+  desk.focus = false
+  desk.dirty = true
+  for item in saved.pages
+    if item.url != "" then
+      let opened = navigate_to(desk, find_page(desk, item.id).unwrap(), item.url)
+      if opened != "" then return opened end if
+    end if
+  end for
   return ""
 end fn
 
@@ -169,7 +324,6 @@ fn display(desk: session, tab: page) -> text
   tab.problem = ""
   tab.request = ""
   tab.warning = ""
-  if address_of(tab) == "" then desk.companion = 0 end if
   if address_of(tab) == "" or tab.busy then
     let issue = release(tab)
     if issue != "" then return issue end if
@@ -216,64 +370,98 @@ pub fn visible_page(tab: page) -> bool
   return not tab.busy and tab.problem == "" and address_of(tab) != "" and tab.view.is_some()
 end fn
 
-# A pair uses the actual two views. Changing which tab receives commands
-# leaves the documents where they are in the row.
-fn toggle_pair(desk: session, tab: page)
-  if desk.companion != 0 then
-    desk.companion = 0
-    return
-  end if
-  if visible_page(tab) then
-    let mut offset = 1
-    while offset < desk.pages.len()
-      let other = desk.pages[(desk.active + offset) % desk.pages.len()]
-      if visible_page(other) then
-        desk.companion = other.id
-        return
-      end if
-      offset = offset + 1
-    end while
-  end if
-  tab.warning = "Open two pages in separate tabs to view them side by side."
-end fn
-
 pub fn dispatch(desk: session, command: text) -> text
-  if desk.quit then return "" end if
-  let tab = desk.pages[desk.active]
+  if desk.quit or command == "" then return "" end if
   desk.dirty = true
+  desk.note = ""
+  if command == "quit" then
+    desk.quit = true
+    return ""
+  end if
+  if starts_with(command, "preview ") then
+    let pending = preview_move(desk.layout, command)
+    if pending.is_some() then desk.drag = pending end if
+    return ""
+  end if
+  if command == "undo-drag" then
+    desk.drag = Option.None
+    return ""
+  end if
+  if command == "cancel" or command == "escape" then
+    let dragging = desk.drag.is_some()
+    invalidate(desk)
+    desk.reset = desk.epoch
+    if dragging then return "" end if
+    if desk.overlay != "" then
+      desk.overlay = ""
+      desk.preview = Option.None
+      return ""
+    end if
+    if current_space(desk.layout).stage != 0 then return arrange(desk, "free") end if
+    let previous = find_page(desk, front(desk.layout))
+    if previous.is_some() then
+      let old = previous.unwrap()
+      old.warning = ""
+      old.request = ""
+    end if
+    return ""
+  end if
+  if desk.overlay == "restore" then
+    if command == "accept" then return restore(desk) end if
+    return ""
+  end if
+  if command == "overview" or command == "confirm-close" then
+    if desk.overlay == command then desk.overlay = "" else desk.overlay = command end if
+    invalidate(desk)
+    return ""
+  end if
+  if command == "theme" then
+    desk.light = not desk.light
+    return ""
+  end if
+  if desk.overlay != "" then
+    desk.overlay = ""
+    invalidate(desk)
+  end if
+  let d = desk.layout
+  let selected = front(d)
+  if command == "focus" then
+    desk.focus = true
+    return ""
+  end if
+  if starts_with(command, "index ") then
+    let index = Convert.try_to_i64(command.substr(6, command.len() - 6)).unwrap_or(-1)
+    if index >= 0 and index < d.spaces.len() then
+      return arrange(desk, "desk " + d.spaces[index].id)
+    end if
+    return ""
+  end if
+  if command == "close" or command == "stage" then
+    if selected == 0 then return "" end if
+    if command == "close" then return arrange(desk, "drop " + Convert.i32_to_text(selected)) end if
+    return arrange(desk, "stage " + Convert.i32_to_text(selected))
+  end if
+  if command == "new" or command == "free" or command == "tile" or command == "pair"
+    or starts_with(command, "desk") or starts_with(command, "rename ")
+    or starts_with(command, "move ") or starts_with(command, "drop ")
+    or starts_with(command, "pick ") or starts_with(command, "send ")
+    or starts_with(command, "fold ") or starts_with(command, "stage ") then
+    return arrange(desk, command)
+  end if
+  if selected == 0 and starts_with(command, "open ") then
+    let added = arrange(desk, "new")
+    if added != "" then return added end if
+    desk.focus = false
+  end if
+  let active = find_page(desk, front(d))
+  if active.is_none() then return "" end if
+  let tab = active.unwrap()
   if not tab.confirm then
     if command == "back" or command == "forward" or command == "home" or command == "reload" or command == "stop" then
       return engine_action(desk, tab, command)
     end if
   end if
-  if command == "quit" then
-    desk.quit = true
-  else if command == "new" then
-    return new_tab(desk)
-  else if command == "close" then
-    return remove_tab(desk, desk.active)
-  else if command == "pair" then
-    toggle_pair(desk, tab)
-  else if command == "focus" then
-    desk.focus = true
-  else if starts_with(command, "pick ") or starts_with(command, "drop ") then
-    let id = Convert.try_to_i64(command.substr(5, command.len() - 5)).unwrap_or(-1)
-    let mut i = 0
-    while i < desk.pages.len()
-      if desk.pages[i].id as i64 == id then
-        if starts_with(command, "drop ") then return remove_tab(desk, i) end if
-        if desk.pages[i].id == desk.companion then
-          desk.companion = tab.id
-        else if i != desk.active then
-          desk.companion = 0
-        end if
-        desk.active = i
-        desk.focus = address_of(desk.pages[i]) == ""
-        return ""
-      end if
-      i = i + 1
-    end while
-  else if command == "home" then
+  if command == "home" then
     return navigate_to(desk, tab, "")
   else if command == "back" then
     if move_back(tab.log) then return display(desk, tab) end if
@@ -298,6 +486,7 @@ pub fn dispatch(desk: session, command: text) -> text
       tab.warning = address.unwrap_error()
       tab.request = ""
     else
+      let chosen = apply_layout(d, "pick " + Convert.i32_to_text(tab.id))
       return navigate_to(desk, tab, address.unwrap())
     end if
   end if
@@ -389,7 +578,6 @@ fn engine_action(desk: session, tab: page, action: text) -> text
   tab.queued = ""
   if action == "home" or (action == "back" and not tab.engine) then
     desk.focus = true
-    desk.companion = 0
     if not tab.engine or tab.busy or tab.problem != "" then return navigate_to(desk, tab, "") end if
     if tab.home == 0 then tab.home = 1 end if
     return ""
@@ -427,7 +615,6 @@ fn engine_action(desk: session, tab: page, action: text) -> text
     if prior.is_error() then return failed(tab, prior.unwrap_error()) end if
     if not prior.unwrap() then
       tab.home = -1
-      desk.companion = 0
       desk.focus = true
       tab.problem = ""
       return ""

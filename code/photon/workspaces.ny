@@ -7,6 +7,8 @@ import nil.std.core
 import nil.std.text
 import anomalous.desk
 
+pub const panel_limit: i32 = 12
+
 # Coordinates are thousandths of the field. Staging never overwrites them.
 pub struct pane
   id: i32
@@ -119,26 +121,17 @@ fn add_space(d: desktop) -> text
 end fn
 
 fn close_space(d: desktop) -> text
-  let index = desk_index(d, d.strip.active)
   if d.spaces.len() == 1 then
     d.spaces[0] = blank_space(d.strip.active)
     return ""
   end if
-  # Dimension supplies add, selection and rename. Removal needs a new
-  # strip snapshot, with the workspace to the right preferred on close.
-  if d.strip.generation == 9223372036854775807 then return "Desk generation unavailable." end if
-  let tabs: array<desk_tab> = []
+  let removed = remove_desk(d.strip, d.strip.active)
+  if removed.is_error() then return removed.unwrap_error() end if
   let spaces: array<workspace> = []
-  let mut i = 0
-  while i < d.spaces.len()
-    if i != index then
-      tabs.push(d.strip.tabs[i])
-      spaces.push(d.spaces[i])
-    end if
-    i = i + 1
-  end while
-  let next = if index == tabs.len() then index - 1 else index end if
-  d.strip = desk_strip { tabs: tabs, active: tabs[next].id, generation: d.strip.generation + 1 }
+  for item in d.spaces
+    if item.id != d.strip.active then spaces.push(item) end if
+  end for
+  d.strip = removed.unwrap()
   d.spaces = spaces
   return ""
 end fn
@@ -153,7 +146,7 @@ end fn
 fn cascaded(space: workspace, id: i32) -> pane
   let item = pane { id: id, x: 185, y: 116, w: 630, h: 710, folded: false }
   let mut i = 0
-  while i < 12
+  while i < panel_limit
     item.x = 185 + 35 * (i % 6) - 110 * (i / 6)
     item.y = 116 + 32 * (i % 6) - 65 * (i / 6)
     let mut occupied = false
@@ -166,13 +159,19 @@ fn cascaded(space: workspace, id: i32) -> pane
   return item
 end fn
 
-fn add_panel(d: desktop, space: workspace) -> text
+pub fn panel_limit_error(d: desktop) -> text
   let mut total = 0
   for row in d.spaces
     total = total + row.panels.len()
   end for
-  if total >= 12 then return "Close a panel first. The limit across workspaces is 12." end if
+  if total >= panel_limit then return "Close a panel first. The limit across workspaces is 12." end if
   if d.next_panel == 2147483647 then return "No panel IDs remain." end if
+  return ""
+end fn
+
+fn add_panel(d: desktop, space: workspace) -> text
+  let issue = panel_limit_error(d)
+  if issue != "" then return issue end if
   d.next_panel = d.next_panel + 1
   if space.panels.len() == 0 then
     space.panels.push(pane { id: d.next_panel, x: 100, y: 65, w: 800, h: 865, folded: false })
@@ -246,6 +245,22 @@ fn number(value: text) -> i32
   let n = Convert.try_to_i64(value).unwrap_or(-1)
   if n < 0 or n > 2147483647 or Convert.i64_to_text(n) != value then return -1 end if
   return n as i32
+end fn
+
+# A drag preview leaves the last committed rectangle available to Save.
+pub fn preview_move(d: desktop, command: text) -> Option<pane>
+  if command.len() > 96 or current_space(d).stage != 0 then return Option.None end if
+  let args = nil.std.text::split(command, " ")
+  if args.length() != 6 or args.items[0] != "preview" then return Option.None end if
+  let found = locate(d, number(args.items[1]))
+  if found.is_none() then return Option.None end if
+  let item = found.unwrap()
+  let x = number(args.items[2])
+  let y = number(args.items[3])
+  let w = number(args.items[4])
+  let h = number(args.items[5])
+  if not valid_geometry(x, y, w, h) then return Option.None end if
+  return Option.Some(pane { id: item.id, x: x, y: y, w: w, h: h, folded: item.folded })
 end fn
 
 fn panel_action(d: desktop, space: workspace, item: pane, args: array<text>) -> text

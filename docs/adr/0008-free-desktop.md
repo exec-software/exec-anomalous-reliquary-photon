@@ -26,17 +26,26 @@ Keep all of those controls outside the web content.
 Use NIL UI free placement to stack mounted controls without recreating
 the web engine. Trust only application-owned documents for commands and
 check the source panel and workspace generation. Keep invisible pages alive
-while a different workspace is selected.
+while a different workspace is selected. Keep drag previews separate from
+the model until release. Cancel them on a layout change or Escape. Leave
+Ctrl+Left and Ctrl+Right to text editors and use Shift+Alt+Left or Right
+to cycle through workspaces.
 
 A session file is an explicit snapshot of the named workspaces, theme,
 panel arrangement and current addresses. Require a file choice to save or
 open. Validate the whole file and review the replacement before navigating.
 Keep permissions, form data, cookies and engine history out of the snapshot.
+The running process still owns its temporary WebKit session. Reserve new
+frames before adding a panel or replacing workspaces. Reuse only trusted
+frames on restore and start each website in a new view. Invalidate pending
+commands from the old layout even if the new file reuses its IDs.
 
 ## Tradeoffs
 
 Additional trusted controls consume memory. Keep the development limit of
-12 live panels across up to ten workspaces. Saved addresses can contain
+12 live panels across up to ten workspaces. At capacity the shared field,
+12 frame controls and 12 websites need 25 concurrent WebViews. Treat failure
+to allocate another panel as a recoverable operation. Saved addresses can contain
 sensitive query parameters. The format is plain text and a restored page
 is a new HTTP(S) visit. Restoring a session cannot repeat a form submission.
 
