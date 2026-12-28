@@ -25,7 +25,7 @@ tree=debian/$package
 payload=$tree/usr/lib/$package
 mkdir -p "$stage/$tree/usr/lib"
 # Use the portable layout verbatim, including the Djinn build and notices.
-./photon package "$stage/$payload"
+./photon package "$stage/$payload" | sed '/^Launch /d'
 cp scripts/debian/control "$stage/debian/"
 cd "$stage"
 find "$payload" -type d -exec chmod 755 {} +

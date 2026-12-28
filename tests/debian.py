@@ -77,17 +77,13 @@ def check_package(deb, root):
     require(set(fields["MimeType"].rstrip(";").split(";")) == {"x-scheme-handler/http", "x-scheme-handler/https"},
             "Unexpected desktop URL handlers")
     print(f"Photon Debian package {control['Version']} passed", flush=True)
-    return usr
 
 
 def run_in_xvfb():
-    # Relocate only the system command in a copy of the real desktop entry.
-    # Resolve it through the extracted bin directory on this private desktop.
-    usr = Path(sys.argv[1])
-    entry = Path(os.environ["XDG_DATA_HOME"]) / ENTRY
-    entry.parent.mkdir(parents=True, exist_ok=True)
-    entry.write_text((usr / "share" / ENTRY).read_text().replace("/usr/bin/photon", "photon"))
-    os.environ["PATH"] = str(usr / "bin") + os.pathsep + os.environ["PATH"]
+    # Exercise the actual user desktop registration in the disposable home
+    # provided by on_display. Keep the system command out of this test.
+    subprocess.run([ROOT / "photon", "install-user", sys.argv[1]], check=True, timeout=45)
+    usr = Path.home() / ".local/opt" / PACKAGE / "usr"
     with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         server.events = Queue()
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -115,11 +111,11 @@ def run_in_xvfb():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("deb", type=Path)
-    parser.add_argument("--gui", action="store_true", help="launch the extracted desktop entry under Xvfb")
+    parser.add_argument("--gui", action="store_true", help="install in a disposable home and launch from the menu under Xvfb")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="photon deb ") as folder:
-        prefix = check_package(args.deb.resolve(strict=True), Path(folder) / "root")
+        check_package(args.deb.resolve(strict=True), Path(folder) / "root")
         if args.gui:
             # Reuse the browser suite's private X display, home and XDG directories.
-            sys.argv[1:] = ["--package", str(prefix)]
+            sys.argv[1:] = ["--package", str(args.deb)]
             on_display("debian")

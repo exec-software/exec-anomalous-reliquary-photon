@@ -36,14 +36,22 @@ case ${1:-run} in
   build) run_djinn build; exit ;;
   check|test) run_djinn test; exit ;;
   smoke) require_provider; run_djinn test; exec python3 tests/browser.py ;;
-  package) [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"; package_photon "$2"; echo "Launch $2/photon"; exit ;;
+  package)
+    [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"
+    package_photon "$2"
+    echo "Launch $2/photon"
+    exit ;;
   deb)
     [[ $# = 2 ]] || fail "Use ./photon deb NEW_FILE.deb"
     target=$2
     if [[ $target != /* ]]; then target=$caller/$target; fi
     exec bash scripts/debian.sh "$target" ;;
+  install-user|rollback-user)
+    [[ $# = 2 ]] || fail "Use ./photon install-user FILE.deb or ./photon rollback-user PREVIOUS_DIRECTORY"
+    cd "$caller"
+    exec python3 -B "$root/scripts/install_user.py" "$1" "$2" ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb'; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;
