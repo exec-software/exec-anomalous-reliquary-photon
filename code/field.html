@@ -446,8 +446,8 @@ function endTabDrag(commit=false) {
   cancelAnimationFrame(d.frame);
   d.tab.classList.remove('moving');
   d.marker?.classList.remove('before','after');
-  if (!d.moving) return;
-  if (commit && d.target !== d.index) {
+  if (!commit) suppressTabClick = true;
+  if (commit && d.moving && d.target !== d.index) {
     send('desk-move '+d.uid+' '+d.target, d.state);
   } else {
     strip.scrollLeft = d.scroll;
@@ -457,17 +457,19 @@ function endTabDrag(commit=false) {
 function trackTab(event) {
   const d = tabDrag;
   if (!d || d.pointer !== event.pointerId) return;
-  if (!d.moving && Math.abs(event.clientX-d.start) >= 5) {
+  if (!d.moving && Math.hypot(event.clientX-d.startX, event.clientY-d.startY) >= 5) {
     d.moving = suppressTabClick = true;
     d.tab.classList.add('moving');
-    send('desk-drag', d.state);
   }
   if (d.moving) {
     d.x = event.clientX;
     d.y = event.clientY;
     markSlot();
   }
-  if (event.type === 'pointerup') endTabDrag(true);
+  if (event.type === 'pointerup') {
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    endTabDrag(d.moving || d.pick.contains(hit));
+  }
 }
 strip.onpointermove = strip.onpointerup = trackTab;
 strip.onpointercancel = strip.onlostpointercapture = event => {
@@ -493,10 +495,14 @@ function tabs(state) {
     const pick = key(tab,'','desk ' + uid);
     pick.title = name + ' (Alt+' + (index + 1) % 10 + ') · Drag or use Ctrl+Shift+← / → to move';
     pick.setAttribute('aria-pressed', String(active));
+    pick.setAttribute('aria-keyshortcuts','Control+Shift+ArrowLeft Control+Shift+ArrowRight');
     pick.onpointerdown = event => {
       if (event.button !== 0 || !event.isPrimary || tabDrag || current.tabs.length < 2) return;
       pick.setPointerCapture(event.pointerId);
-      tabDrag = {state:current, uid, tab, index, pointer:event.pointerId, start:event.clientX, scroll:strip.scrollLeft};
+      tabDrag = {state:current, uid, tab, pick, index, pointer:event.pointerId,
+        startX:event.clientX, startY:event.clientY, scroll:strip.scrollLeft};
+      // GTK can dispatch Escape before the first WebKit motion arrives.
+      send('desk-drag');
     };
     pick.onkeydown = event => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
@@ -507,6 +513,9 @@ function tabs(state) {
     add(pick,'span',name);
     add(pick,'span',String(count),'count').title = count + (count === 1 ? ' panel' : ' panels');
     if (active) {
+      // Re-selecting the current desk would invalidate the rename draft
+      // between the second click and Enter. In the overview it means Open.
+      pick.onclick = event => { if (!current.overlay) event.stopPropagation() };
       pick.ondblclick = rename;
       const edit = key(tab,'',rename,'rename');
       edit.title = 'Rename workspace';
@@ -844,10 +853,7 @@ function panel(state) {
 }
 function photon(state) {
   if (drag && drag.state.epoch !== state.epoch) drag = null;
-  if (tabDrag && tabDrag.state.epoch !== state.epoch) {
-    suppressTabClick = true;
-    endTabDrag();
-  }
+  if (tabDrag && tabDrag.state.epoch !== state.epoch) endTabDrag();
   if (current && state.reset !== current.reset) {
     endRename();
     selected = -1;

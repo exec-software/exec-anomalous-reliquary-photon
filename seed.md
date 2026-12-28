@@ -39,8 +39,10 @@ Keep these boundaries intact when changing navigation.
   focus after placement when [cycling panels](docs/adr/0013-workspace-navigation.md).
   Keep the bottom strip in ID order. Reassigning IDs in stacking order on
   import would change the next keyboard destination.
-- A captured tab title can receive a click after drop or cancellation.
-  Suppress that click and check the original strip generation and session
+- A captured title can receive a click even after a vertical drag out of
+  the tab strip. Register the gesture on press so GTK can consume Escape
+  before WebKit delivers any movement. Suppress the click after a drag
+  and check the original strip generation and session
   epoch before moving a tab. Test a background drag with a different
   workspace selected.
 - Only the trusted field and frame controls issue commands. Validate

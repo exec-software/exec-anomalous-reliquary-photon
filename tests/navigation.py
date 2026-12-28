@@ -67,10 +67,10 @@ def exercise(edition, app, server, path):
         xdo("key", value[-1])
         expect(f"/text/p{index}/{value}")
 
-    def drag(start, end, *, cancel=False):
+    def drag(start, end, *, y=46, cancel=False):
         xdo("mousemove", "--window", window, str(start), "46", "mousedown", "1", "sleep", "0.12",
             "mousemove", "--window", window, str((start + end) // 2), "46", "sleep", "0.12",
-            "mousemove", "--window", window, str(end), "46", "sleep", "0.15")
+            "mousemove", "--window", window, str(end), str(y), "sleep", "0.15")
         if cancel:
             xdo("key", "Escape", "sleep", "0.3")
         xdo("mouseup", "1")
@@ -129,17 +129,27 @@ def exercise(edition, app, server, path):
     expect("/away")
     xdo("sleep", "0.4", "key", "ctrl+n")
     quiet()
-    # The first two tabs are behind the active third workspace. Move the
-    # first after the second and cancel a drag back to its original slot.
+    xdo("key", "ctrl+shift+f", "sleep", "0.35")
+    # Pull a background tab out of the strip, then move it to the second
+    # slot and cancel a drag back. Cancellation should leave Stage intact.
+    drag(435, 435, y=90)
     drag(435, 589)
     drag(550, 410, cancel=True)
+    # On a blank panel, the disabled page controls are skipped on the
+    # way back from the address to the active title via the rename pencil.
+    xdo("key", "ctrl+l", "sleep", "0.35", "key", "--repeat", "6", "--delay", "100", "shift+Tab",
+        "sleep", "0.25", "key", "ctrl+shift+Left", "sleep", "0.35")
+    xdo("mousemove", "--window", window, "555", "46", "click", "--repeat", "2", "--delay", "110", "1",
+        "sleep", "0.35", "type", "--delay", "15", "Experiments")
+    xdo("key", "Return", "sleep", "0.35")
     chooser(save=True)
     saved = json.loads(path.read_bytes())
     desks = saved["desks"]
-    if (saved["active"] != "desk-3" or [d["id"] for d in desks] != ["desk-2", "desk-1", "desk-3"]
-            or [p["url"] for p in desks[1]["panels"]] != [origin + f"/p{i}" for i in (1, 3, 2)]):
+    if (saved["active"] != "desk-3" or [d["id"] for d in desks] != ["desk-2", "desk-3", "desk-1"]
+            or desks[1]["stage"] != desks[1]["panels"][0]["id"] or desks[1]["title"] != "Experiments"
+            or [p["url"] for p in desks[2]["panels"]] != [origin + f"/p{i}" for i in (1, 3, 2)]):
         raise AssertionError(f"{edition} unexpected selection, tab order or panel stack: {saved}")
-    xdo("key", "alt+2")
+    xdo("key", "alt+3")
     expect("/shown")
     xdo("key", "ctrl+F6")
     type_into(3, "abcd")
@@ -152,7 +162,7 @@ def exercise(edition, app, server, path):
     click(881, 750)  # Review full replacement.
     quiet()
     click(1091, 750)
-    xdo("sleep", "0.7", "key", "alt+2")
+    xdo("sleep", "0.7", "key", "alt+3")
     expect("/p1", "/p2", "/p3", "/ready/p1", "/ready/p2", "/ready/p3")
     click(510, 340)
     type_into(2, "z")  # The saved front panel now has a fresh document.

@@ -57,6 +57,7 @@ Drag a workspace title past another tab’s midpoint and release at the
 highlighted edge. Hold near an end to scroll a long strip. **Escape**
 cancels the drag. Moving a background tab keeps your current workspace
 open. **Alt+1** through **Alt+0** and saved sessions follow the new order.
+Double-click the active workspace title or use its pencil to rename it.
 
 The address bar accepts HTTP and HTTPS. Bare domains use HTTPS. Type a
 scheme for a single-label intranet host and use punycode for international
