@@ -22,8 +22,11 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
 - Double-click a panel title to fill the desk. **Ctrl+Shift+S** puts the
   front two panels side by side. **Escape** restores their positions.
   **Ctrl+Shift+T** replaces the layout with tiles.
-- **Ctrl+S** saves names, theme, layout and current addresses as plain
-  text. URLs can contain private information. **Ctrl+O** shows every saved
+- **Ctrl+S** saves the whole session. **Ctrl+Alt+S** opens **Save workspaces…**
+  with the current workspace checked. Review the addresses, check the
+  workspaces you want and choose **Save selected…**. The file includes names,
+  theme, layout and addresses in plain text. URLs can contain private information.
+- **Ctrl+O** shows every saved
   address. Select workspaces and choose **Add to session** to open those
   addresses alongside your live pages. **Replace session…** asks before
   closing all open pages and restoring the entire file and its theme.

@@ -38,7 +38,8 @@ session. No SDK is needed to run a packaged copy.
 | Stage one panel or compare the front two | Ctrl+Shift+F or Ctrl+Shift+S |
 | Return to the free layout | Escape |
 | Arrange all panels into tiles | Ctrl+Shift+T |
-| Save or open a session | Ctrl+S or Ctrl+O |
+| Save all workspaces or open a session | Ctrl+S or Ctrl+O |
+| Save selected workspaces | Ctrl+Alt+S |
 | Quit | Ctrl+Q |
 
 Drag a panel’s title bar to move it, or its lower corners to resize it.
@@ -69,7 +70,20 @@ Wikipedia’s article on photons next to a start page. Two more workspaces
 are ready for reading and projects. Review the address, select the
 workspaces you want and choose **Add to session**.
 
-Save writes a plain-text `.photon` file with up to ten workspaces and
+To save part of your session, press **Ctrl+Alt+S** or choose **Save
+workspaces…** in the Session menu or the workspace overview. Photon checks
+the current workspace first. Review the addresses, select the workspaces
+you want and choose **Save selected…**. The other workspaces stay open.
+**Ctrl+S** still saves everything.
+
+![Saving just Optics and Reading list](docs/save-workspaces.png)
+
+The file uses the addresses shown when the review opened. If a page has
+navigated since then, reopen the review to use its latest address. A
+workspace with an unsupported address is unavailable until you change
+or close that page. You can still save the others.
+
+Photon writes a plain-text `.photon` file with up to ten workspaces and
 twelve panels in total. It records names, current addresses, theme,
 placement, stacking order, presentation and selection. URLs may contain
 private information. Choose where to store the file accordingly.
@@ -188,7 +202,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Release gates](docs/roadmap.md) · [Linux host](docs/adr/0006-linux-browser.md) ·
 [Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) ·
 [Overview and imports](docs/adr/0009-workspace-overview.md) ·
-[NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) · [Contributing](seed.md)
+[NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) ·
+[Selective saving](docs/adr/0012-save-workspaces.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

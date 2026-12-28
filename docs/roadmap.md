@@ -11,6 +11,8 @@ evidence for the host, the browsing experience and the guest.
   The [workspace overview](adr/0009-workspace-overview.md) finds live
   pages by workspace or address. Add selected saved workspaces to the
   running session or explicitly confirm a full replacement.
+  [Save selected workspaces](adr/0012-save-workspaces.md) to create a
+  portable session without closing or reloading the other pages.
 - [Djinn](adr/0011-djinn-project-build.md) checks the project, builds both
   native and NIL VM executables and runs the test recipe. Its source package
   uses the Git index. The Linux package bundles the native target and provider.
