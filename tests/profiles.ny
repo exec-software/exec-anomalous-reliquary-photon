@@ -35,7 +35,8 @@ fn names_and_paths(base: text)
     and profile_path(root + "/Work/../New/site/data/db"), "unprotected profile path")
   check(not profile_path(root + "-other") and not profile_path(root + "/../manual.photon"), "blocked unrelated path")
   check(profile_names().unwrap().len() == 0 and open_profile("Missing", false).is_error()
-    and clear_profile_sites("Missing") != "" and not directory_exists(base + "/org.anomalous.photon"), "created files before opt-in")
+    and clear_profile_sites("Missing") != "" and remove_profile("Missing") != ""
+    and not directory_exists(base + "/org.anomalous.photon"), "created files before opt-in")
 end fn
 
 fn lifecycle(base: text)
@@ -89,12 +90,14 @@ fn refusal(base: text)
   stored(fake + "/profile.lock", "")
   stored(fake + "/profile.version", "photon.profile.v1\nArchive\n")
   check(open_profile("Foreign", true).is_error() and open_profile("Foreign", false).is_error()
-    and clear_profile_sites("Foreign") != "" and read_text(fake + "/site/data/file").unwrap() == "foreign",
+    and clear_profile_sites("Foreign") != "" and remove_profile("Foreign") != ""
+    and read_text(fake + "/site/data/file").unwrap() == "foreign",
     "adopted a foreign directory")
   let changed = open_profile("Changed", true).unwrap()
   check(close_profile(changed) == "", "close before introducing unexpected file")
   stored(changed.directory + "/site/unknown", "retain")
-  check(clear_profile_sites("Changed") != "" and read_text(changed.directory + "/site/unknown").unwrap() == "retain",
+  check(clear_profile_sites("Changed") != "" and remove_profile("Changed") != ""
+    and read_text(changed.directory + "/site/unknown").unwrap() == "retain",
     "cleared unexpected site files")
   let damaged = open_profile("Damaged", true).unwrap()
   check(close_profile(damaged) == "", "close damaged fixture")
@@ -112,6 +115,53 @@ fn shared_root(base: text)
   check(clear_profile_sites("Work 1") == "" and read_text(base + "/photon/session.photon").unwrap() == "temporary",
     "cleared temporary recovery")
   check(clear_recovery(store) == "" and close_recovery(store) == "", "release temporary recovery")
+end fn
+
+fn removal(base: text)
+  let lease = open_profile("Review", true).unwrap()
+  let dir = lease.directory
+  let site = dir + "/site"
+  let file = site + "/data/local"
+  let recovery = dir + "/recovery"
+  let store = open_recovery_at(recovery)
+  check(keep_recovery(store, "workspace") == "", "set up profile recovery")
+  directory(site + "/data")
+  stored(file, "visited")
+  check(remove_profile("Review") != "" and clear_profile_sites("Review") != "", "competing profile action")
+  check(remove_leased_profile(lease) != "" and read_text(file).unwrap() == "visited", "removed open recovery")
+  check(close_recovery(store) == "", "release recovery")
+  check(close_profile(lease) == "", "cancel review")
+  check(remove_leased_profile(lease) != "" and clear_leased_sites(lease) != "", "stale lease accepted")
+
+  let review = open_profile("Review", false).unwrap()
+  for foreign in [dir + "/other", recovery + "/other"]
+    stored(foreign, "outside")
+    check(remove_leased_profile(review) != "" and read_text(file).unwrap() == "visited"
+      and read_text(foreign).unwrap() == "outside" and read_text(recovery + "/session.photon").unwrap() == "workspace",
+      "began removal despite an unknown entry")
+    check(delete(foreign).unwrap(), "clean up extra fixture")
+  end for
+  check(clear_leased_sites(review) == "" and not exists(file) and is_private_directory(site).unwrap()
+    and read_text(recovery + "/session.photon").unwrap() == "workspace", "clear changed recovery")
+  check(open_profile("Review", false).is_error(), "clear released its caller's lease")
+  directory(site + "/cache")
+  stored(site + "/cache/page", "cached")
+  check(remove_leased_profile(review) == "" and not directory_exists(dir), "remove profile and recovery")
+  check(file_lock_is_held(review.token).unwrap(), "remove released its caller's lease")
+  check(read_text(base + "/org.anomalous.photon/profiles/Archive/site/data/local").unwrap() == "other profile",
+    "removed another profile's data")
+
+  # Reusing a name must not let the old lease act on its successor.
+  let replacement = open_profile("Review", true).unwrap()
+  directory(site + "/data")
+  stored(file, "new")
+  check(remove_leased_profile(review) != "" and clear_leased_sites(review) != ""
+    and read_text(file).unwrap() == "new", "retired lease still authorized")
+  check(close_profile(review) == "" and not file_lock_is_held(review.token).unwrap()
+    and file_lock_is_held(replacement.token).unwrap(), "released wrong lock")
+  check(close_profile(replacement) == "" and remove_profile("Review") == "" and not directory_exists(dir),
+    "remove profile without recovery")
+  check(remove_profile("Work 1") != "", "removed unrelated sibling")
 end fn
 
 fn fallback(base: text)
@@ -135,6 +185,7 @@ fn main() -> i32
   lifecycle(base)
   shared_root(base)
   refusal(base)
+  removal(base)
   fallback(base)
   writeln("Photon profile storage passed")
   return 0

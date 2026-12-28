@@ -15,6 +15,7 @@ pub struct profile_lease
   directory: text
   token: i64
   closed: bool
+  retired: bool
 end struct
 
 const invalid_name: text = "Use 1–32 letters or digits with single spaces, hyphens or underscores. Start with a letter or digit. Temporary is reserved."
@@ -153,7 +154,7 @@ pub fn open_profile(name: text, create: bool) -> Result<profile_lease, text>
     let released = release_file_lock(token)
     return Result.Error(incomplete)
   end if
-  return Result.Ok(profile_lease { name: name, directory: dir, token: token, closed: false })
+  return Result.Ok(profile_lease { name: name, directory: dir, token: token, closed: false, retired: false })
 end fn
 
 pub fn close_profile(lease: profile_lease) -> text
@@ -192,13 +193,124 @@ fn empty_tree(path: text, depth: i32) -> bool
   return close_listing(listing) and ok and sync_directory(path).unwrap_or(false)
 end fn
 
+# Hold the same lease throughout review and confirmation. Openers never
+# replace a live profile, even if the user reuses a name after removal.
+fn current_profile(lease: profile_lease) -> bool
+  if lease.closed or lease.retired or not valid_profile_name(lease.name)
+    or not file_lock_is_held(lease.token).unwrap_or(false) then return false end if
+  let root = profile_root()
+  return root != "" and lease.directory == root + "/" + lease.name
+    and private_dir(dirname(root)) and private_dir(root) and recognized(lease.directory, lease.name)
+end fn
+
+pub fn clear_leased_sites(lease: profile_lease) -> text
+  if not current_profile(lease) then return incomplete end if
+  if not empty_tree(lease.directory + "/site", 0) then
+    return "Could not finish clearing site data. Some files may remain."
+  end if
+  return ""
+end fn
+
 pub fn clear_profile_sites(name: text) -> text
   let acquired = open_profile(name, false)
   if acquired.is_error() then return acquired.unwrap_error() end if
   let lease = acquired.unwrap()
-  let site = lease.directory + "/site"
-  let ok = site_ok(site) and empty_tree(site, 0)
+  let issue = clear_leased_sites(lease)
   let closed = close_profile(lease)
-  if not ok then return "Could not finish clearing site data. Some files may remain." end if
+  if issue != "" then return issue end if
+  return closed
+end fn
+
+const unexpected: text = "This profile contains unexpected or unsafe files. Nothing was removed."
+
+# Only site/data and site/cache are opaque WebKit trees. Check everything
+# else before deleting any data. Keep a fixed list of the recovery files
+# to remove, so an unrecognized file never becomes a deletion target.
+fn removal_entries(dir: text) -> Result<array<text>, text>
+  let entries: array<text> = []
+  let opened = open_listing(dir)
+  if opened.is_error() then return Result.Error(unexpected) end if
+  let top = opened.unwrap()
+  let mut found = false
+  let mut ok = true
+  let mut i: i64 = 0
+  while ok and i < top.count
+    let name = listing_name(top, i).unwrap_or("")
+    if name == "recovery" then
+      found = true
+    else
+      ok = name == "profile.lock" or name == "profile.version" or name == "site"
+    end if
+    i = i + 1
+  end while
+  if not close_listing(top) or not ok then return Result.Error(unexpected) end if
+  if not found then return Result.Ok(entries) end if
+  let path = dir + "/recovery"
+  if not private_dir(path) then return Result.Error(unexpected) end if
+  let files = open_listing(path)
+  if files.is_error() then return Result.Error(unexpected) end if
+  let listing = files.unwrap()
+  i = 0
+  while ok and i < listing.count
+    let leaf = listing_name(listing, i).unwrap_or("")
+    ok = (leaf == "session.photon" or leaf == "settings.bin" or leaf == "settings.lock")
+      and is_private_regular_file(path + "/" + leaf).unwrap_or(false)
+    if ok then entries.push(leaf) end if
+    i = i + 1
+  end while
+  if not close_listing(listing) or not ok then return Result.Error(unexpected) end if
+  entries.push("recovery")
+  return Result.Ok(entries)
+end fn
+
+fn remove_contents(lease: profile_lease, entries: array<text>) -> bool
+  let dir = lease.directory
+  let recovery = dir + "/recovery"
+  if not empty_tree(dir + "/site", 0) then return false end if
+  for name in entries
+    if not private_dir(recovery) then return false end if
+    if name == "recovery" then
+      if not delete(recovery).unwrap_or(false) then return false end if
+    else
+      let file = recovery + "/" + name
+      if not is_private_regular_file(file).unwrap_or(false) or not delete(file).unwrap_or(false) then return false end if
+    end if
+  end for
+  # Retire this lease before unlinking the marker. The old lock token
+  # cannot authorize another action if the name is later reused. Keep
+  # it held until the caller closes the lease, including on failure.
+  lease.retired = true
+  return delete(dir + "/profile.version").unwrap_or(false) and delete(dir + "/site").unwrap_or(false)
+    and delete(dir + "/profile.lock").unwrap_or(false) and delete(dir).unwrap_or(false)
+    and sync_directory(dirname(dir)).unwrap_or(false)
+end fn
+
+pub fn remove_leased_profile(lease: profile_lease) -> text
+  if not current_profile(lease) then return incomplete end if
+  let plan = removal_entries(lease.directory)
+  if plan.is_error() then return plan.unwrap_error() end if
+  let entries = plan.unwrap()
+  let mut token: i64 = 0
+  for leaf in entries
+    if leaf == "settings.lock" then
+      let lock = acquire_file_lock(lease.directory + "/recovery/settings.lock", false)
+      if lock.is_error() then return "Session recovery is in use. Nothing was removed." end if
+      token = lock.unwrap()
+    end if
+  end for
+  let removed = remove_contents(lease, entries)
+  let released = token == 0 or release_file_lock(token).unwrap_or(false)
+  if not removed then return "Could not finish removing the profile. Some files may remain." end if
+  if not released then return "Profile removed, but the recovery lock could not be released." end if
+  return ""
+end fn
+
+pub fn remove_profile(name: text) -> text
+  let acquired = open_profile(name, false)
+  if acquired.is_error() then return acquired.unwrap_error() end if
+  let lease = acquired.unwrap()
+  let issue = remove_leased_profile(lease)
+  let closed = close_profile(lease)
+  if issue != "" then return issue end if
   return closed
 end fn

@@ -16,6 +16,7 @@ import photon.history
 import photon.workspaces
 import photon.archive
 import photon.composition
+import photon.profiles
 
 # The chrome has its own HTML control and queue. Only its messages reach
 # dispatch. Page events can suggest a URL, never a browser action.
@@ -71,7 +72,7 @@ pub struct website_identity
   names: array<text>
   startup: bool
   choosing: bool
-  clearing: text
+  editing: Option<profile_lease>
   visited: bool
 end struct
 
@@ -107,7 +108,7 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
     identity: website_identity {
-      name: "", directory: "", names: [], startup: false, choosing: false, clearing: "", visited: false
+      name: "", directory: "", names: [], startup: false, choosing: false, editing: Option.None, visited: false
     },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",

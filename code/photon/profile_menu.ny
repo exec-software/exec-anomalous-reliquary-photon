@@ -45,7 +45,8 @@ pub fn read_options(first: i64) -> Result<launch_options, text>
 end fn
 
 pub fn profile_sheet(desk: session) -> bool
-  return desk.overlay == "profiles" or desk.overlay == "create-profile" or desk.overlay == "clear-profile"
+  return desk.overlay == "profiles" or desk.overlay == "create-profile"
+    or desk.overlay == "clear-profile" or desk.overlay == "remove-profile"
 end fn
 
 fn show_sheet(desk: session, sheet: text)
@@ -138,8 +139,11 @@ pub fn manage_profiles(control: recovery_control, desk: session, command: text) 
   if command == "quit" then return dispatch(desk, command) end if
   if command == "cancel" or command == "escape" then
     if desk.overlay != "profiles" then
-      desk.identity.clearing = ""
       show_sheet(desk, "profiles")
+      if desk.identity.editing.is_some() then
+        desk.note = close_profile(desk.identity.editing.unwrap())
+        desk.identity.editing = Option.None
+      end if
     else if desk.identity.startup then
       return activate(control, desk, Option.None)
     else
@@ -150,17 +154,30 @@ pub fn manage_profiles(control: recovery_control, desk: session, command: text) 
     return ""
   end if
   desk.dirty = true
-  if desk.overlay == "clear-profile" then
+  if desk.overlay == "clear-profile" or desk.overlay == "remove-profile" then
     # The confirm action carries no path or name. Only operate on the
     # exact inactive entry that was shown in this review.
-    let target = desk.identity.clearing
-    if command == "clear-sites" and target != "" and target != desk.identity.name and listed(desk, target) then
-      let issue = clear_profile_sites(target)
-      desk.identity.clearing = ""
+    if desk.identity.editing.is_none() then return "" end if
+    let lease = desk.identity.editing.unwrap()
+    let target = lease.name
+    if target == "" or target == desk.identity.name or not listed(desk, target) then return "" end if
+    let removing = desk.overlay == "remove-profile"
+    if not removing and command == "review-removal" then
+      show_sheet(desk, "remove-profile")
+      return ""
+    end if
+    if (not removing and command == "clear-sites") or (removing and command == "remove-confirmed") then
+      let issue = if removing then remove_leased_profile(lease) else clear_leased_sites(lease) end if
+      let closed = close_profile(lease)
+      desk.identity.editing = Option.None
       show_sheet(desk, "profiles")
       refresh_names(desk)
       if issue != "" then
         desk.note = issue
+      else if closed != "" then
+        desk.note = closed
+      else if removing then
+        desk.note = "Removed " + target + " from this computer."
       else
         desk.note = "Cleared website data for " + target + "."
       end if
@@ -200,8 +217,15 @@ pub fn manage_profiles(control: recovery_control, desk: session, command: text) 
   else if starts_with(command, "clear-profile ") then
     let name = command.substr(14, command.len() - 14)
     if name != desk.identity.name and listed(desk, name) then
-      desk.identity.clearing = name
-      show_sheet(desk, "clear-profile")
+      # Hold the lease from the first review through cancellation or
+      # confirmation. Another window cannot reuse the name in between.
+      let acquired = open_profile(name, false)
+      if acquired.is_error() then
+        desk.note = acquired.unwrap_error()
+      else
+        desk.identity.editing = Option.Some(acquired.unwrap())
+        show_sheet(desk, "clear-profile")
+      end if
     end if
   end if
   return ""

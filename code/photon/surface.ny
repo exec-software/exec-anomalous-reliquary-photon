@@ -9,6 +9,7 @@ import nil.std.nildata
 import nilwebview
 import photon.workspaces
 import photon.session
+import photon.profile_menu
 import photon.archive
 import photon.address
 
@@ -94,14 +95,15 @@ fn bar_state(desk: session) -> text
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
     + ",\"note\":" + q(desk.note)
   let active = find_page(desk, front(d))
-  if desk.overlay == "profiles" or desk.overlay == "create-profile" or desk.overlay == "clear-profile" then
+  if profile_sheet(desk) then
     let mut names = "["
     for name in desk.identity.names
       if names != "[" then names = names + "," end if
       names = names + q(name)
     end for
+    let editing = if desk.identity.editing.is_some() then desk.identity.editing.unwrap().name else "" end if
     out = out + ",\"profiles\":" + names + "],\"choosing\":" + flag(desk.identity.choosing)
-      + ",\"startup\":" + flag(desk.identity.startup) + ",\"clearing\":" + q(desk.identity.clearing)
+      + ",\"startup\":" + flag(desk.identity.startup) + ",\"clearing\":" + q(editing)
   end if
   if active.is_some() then
     let tab = active.unwrap()

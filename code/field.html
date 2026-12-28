@@ -651,8 +651,9 @@ function recoveryOptions(state, head, list, actions) {
   if (canChange) key(actions,enabled ? 'Turn off and clear':'Turn on',enabled ? 'recovery-off':'recovery-on','primary');
 }
 function websiteProfiles(state, head, list, actions) {
-  const creating = state.overlay==='create-profile', clearing = state.overlay==='clear-profile';
-  add(head,'h2',creating ? 'New profile' : clearing ? 'Clear website data?' :
+  const creating = state.overlay==='create-profile', removing = state.overlay==='remove-profile';
+  const clearing = removing || state.overlay==='clear-profile';
+  add(head,'h2',creating ? 'New profile' : removing ? 'Remove this profile?' : clearing ? 'Clear website data?' :
     state.startup ? 'Choose a profile' : 'Website profiles');
   add(head,'p',clearing ? 'This removes data for one profile on this computer. You cannot undo it.' :
     state.choosing ? 'All workspaces and panels in this window will share the same website data.' :
@@ -669,16 +670,25 @@ function websiteProfiles(state, head, list, actions) {
     <circle cx="28" cy="32" r="3" fill="var(--ink)" stroke="none"/>
   </svg>`;
   add(about,'h3',clearing ? state.clearing : 'Stay signed in');
-  add(about,'p',clearing ? 'Photon will remove cookies, local website storage and cached files. You may need to sign in again.' :
+  add(about,'p',removing ? 'Photon will delete this profile, including its cookies, offline website data and cached files.' :
+    clearing ? 'Photon will remove cookies, local website storage and cached files. You may need to sign in again.' :
     'A named profile keeps cookies and website data on this computer. Each site decides how long you stay signed in.');
   add(actions,'span',clearing ? 'Only this profile is affected.' : creating ? 'Stored on this computer' :
     count(state.profiles.length,'saved profile'),'info');
+  if (removing) {
+    add(content,'h3','Session recovery will also be deleted');
+    add(content,'p','You will lose any workspaces kept only in this profile’s recovery copy. Your other profiles and files you saved yourself will stay in place.');
+    key(actions,'Cancel','cancel').focus();
+    key(actions,'Remove profile','remove-confirmed','primary');
+    return;
+  }
   if (clearing) {
     add(content,'h3','What stays');
     add(content,'p','Your profile, its session recovery copy and any workspaces you saved will stay in place.');
     add(content,'p','Close all windows using this profile before clearing its data.','detail');
     key(actions,'Cancel','cancel').focus();
     key(actions,'Clear site data','clear-sites','primary');
+    key(actions,'Remove profile…','review-removal');
     return;
   }
   if (creating) {
@@ -714,7 +724,7 @@ function websiteProfiles(state, head, list, actions) {
       add(pick,'span').innerHTML = '<svg aria-hidden="true"><use href="#arrow"/></svg>';
     }
     if (state.profile===name) add(pick,'span','In use');
-    else key(row,'Clear site data…','clear-profile ' + name,'clear').setAttribute('aria-label','Clear site data for ' + name);
+    else key(row,'Manage…','clear-profile ' + name,'clear').setAttribute('aria-label','Manage ' + name);
   }
   if (state.startup) {
     const row = add(content,'div','','identity'), pick = key(row,'','temporary','pick');

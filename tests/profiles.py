@@ -117,6 +117,13 @@ def exercise(edition, command, server):
         # Cancel or Not now has initial focus on each review.
         xdo("key", "Tab", "sleep", "0.2", "key", "Return")
 
+    def review_removal():
+        confirm()  # Alpha's Manage button opens the first review.
+        quiet()
+        # Tab past Clear site data to the separate Remove profile action.
+        xdo("key", "Tab", "Tab", "sleep", "0.2", "key", "Return")
+        quiet()
+
     refused("--profile")
     refused("--profile", "Missing", origin + "/read")
     with launch() as window:
@@ -145,7 +152,7 @@ def exercise(edition, command, server):
     refused("--temporary", "--profile", "Alpha", origin + "/read")
     refused("--profile", "Alpha", "--temporary", origin + "/read")
     with launch():
-        # Move past Alpha and its clear action to the Temporary row.
+        # Move past Alpha and its Manage action to the Temporary row.
         xdo("key", "Tab", "Tab", "Return")
         quiet()
         visit("/read")
@@ -160,7 +167,7 @@ def exercise(edition, command, server):
         observe()
 
     with launch():
-        # First name, then its Clear site data action. Cancelling must
+        # First name, then its Manage action. Cancelling must
         # preserve the named profile and leave the first name focused.
         confirm()
         quiet()
@@ -183,11 +190,31 @@ def exercise(edition, command, server):
         confirm()  # Explicitly continue the saved session after clearing.
         observe()
         visit("/sand")
+
+    before_removal = checkpoint.read_bytes()
+    with launch() as window:
+        review_removal()
+        # The name must stay bound to the reviewed profile through the
+        # second decision, even if another window tries to claim it.
+        refused("--profile", "Alpha", origin + "/read")
+        xdo("windowfocus", "--sync", window)
+        xdo("key", "Escape")
+        quiet()
+    if checkpoint.read_bytes() != before_removal:
+        raise AssertionError(f"{edition} cancelling removal changed Alpha's recovery copy")
     with launch("--profile", "Alpha", origin + "/read", direct=True):
         observe(before="sand")
+
+    with launch():
+        review_removal()
+        confirm()  # Only this second review may remove the whole profile.
+        quiet()
+    if os.path.lexists(profiles / "Alpha"):
+        raise AssertionError(f"{edition} Alpha's profile directory survived removal")
+    refused("--profile", "Alpha", origin + "/read")
     with launch("--profile", "Beta", origin + "/read", direct=True):
         observe(before="blue")
-    print(f"Photon {edition} profile persistence, isolation, locking and clearing passed", flush=True)
+    print(f"Photon {edition} profile persistence, isolation, locking, clearing and removal passed", flush=True)
 
 
 def run_in_xvfb():

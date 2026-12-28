@@ -39,7 +39,7 @@ valid_sdk() {
 if [ "${1:-deps}" = sdk ]; then
   # The parent revision owns the exact unit list. Keep the SDK separate
   # from Web and WebView so a supplied flat SDK needs no source checkout.
-  revision=60fc9109765aeacdde89adbb1088dc6c37d3d745
+  revision=90ecc754f80c968d79467a7621bfd86791c39acc
   runtime=$PWD/.execute/djinn-runtime
   home=$runtime/nil-sdk
   sdk=$home/bin
