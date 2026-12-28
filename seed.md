@@ -13,7 +13,9 @@ An empty source directory can be an uninitialized submodule. Use the
 parent’s recorded commits. Building from the latest branch of each unit
 can silently mix revisions. Check a fresh clone as well as a cached build.
 Keep Dimension on an SDK revision with `remove_desk` and the explicit
-HTML APIs.
+HTML APIs. Importing both `nil.std.io` and `nil.std.text` makes an
+unqualified `ends_with` ambiguous on this SDK. Keep the session dispatcher
+free of file I/O imports.
 
 Keep these boundaries intact when changing navigation.
 

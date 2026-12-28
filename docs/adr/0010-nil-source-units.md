@@ -19,6 +19,11 @@ runs the framework’s own SDK builder with LLVM. Check the mounted
 commits against the parent’s unit manifest before compilation. Install
 the resulting flat development SDK in the ignored project runtime.
 Keep support for a caller-supplied `NIL_SDK` and ordinary offline builds.
+Leave manually staged SDK directories and links to external SDKs in place.
+
+The assembled compiler reports NIL0002 when both the text and file I/O
+modules supply `ends_with` in the session dispatcher. Import only the text
+module there. File operations remain in the Linux host.
 
 Use the merged Web and WebView revisions separately. Keep Dimension’s
 SDK pin for the desk and HTML interfaces. Photon depends on the public
