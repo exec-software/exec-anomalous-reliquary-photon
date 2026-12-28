@@ -27,7 +27,12 @@ keep using ephemeral views.
 The [bookmark checks](../tests/bookmarks.py) exercise local filtering,
 selection, a site changing its address during review, temporary browsing,
 relaunch and profile cleanup. The [capacity test](../tests/capacity.py)
-checks opening beside a live panel on a full desktop. Downloads remain open.
+checks opening beside a live panel on a full desktop.
+
+[Downloads](adr/0017-approved-downloads.md) are in development. Verify
+that the original WebKit request stays in the originating panel and that
+only a positive destination choice can save a file. Exercise cancellation,
+failure, profile isolation and completion on the packaged Linux browser.
 
 ## Linux development build
 
