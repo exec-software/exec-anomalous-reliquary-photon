@@ -16,6 +16,16 @@ A directory link at the runtime root breaks the source check. Run
 `./photon sdk` to move an old managed publication inside `nil-sdk/`.
 Use `NIL_SDK` for an external installation.
 
+The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
+directory. Keep the system launcher link relative so staged installations
+can run in a private root. Check the incoming application thoroughly.
+Requiring a working outgoing executable or its old system libraries can
+block rollback when it is most needed. Exercise an interrupted first
+install after desktop registration and a rollback from a damaged build.
+Before distributing a native binary, inspect both objects for developer
+paths. The pinned SDK retains absolute source paths even without an
+explicit request for debug information.
+
 For toolchain changes, start with [NIL source units](docs/adr/0010-nil-source-units.md).
 An empty source directory can be an uninitialized submodule. Use the
 parent’s recorded commits. Building from the latest branch of each unit

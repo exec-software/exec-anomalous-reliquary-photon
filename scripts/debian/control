@@ -1,0 +1,13 @@
+Source: anomalous-photon
+Section: web
+Priority: optional
+Maintainer: Photon local build <root@localhost>
+Homepage: https://github.com/exec-software/exec-anomalous-reliquary-photon
+
+Package: anomalous-photon
+Architecture: amd64
+Depends: ${shlibs:Depends}, libwebkitgtk-6.0-4 (>= 2.44)
+Description: Photon web browser with tabbed workspaces and free-positioned panels
+ Linux development build of Photon for Anomalous, based on NIL Framework,
+ Dimension and WebKitGTK. Includes profiles, bookmarks, session recovery
+ and downloads approved through a native file chooser.

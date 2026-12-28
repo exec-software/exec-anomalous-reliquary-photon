@@ -37,6 +37,13 @@ original POST, cancellation, cleanup on panel close and continued use of
 the source document. Keep checking the provider and SDK together. A
 second simultaneous download needs a different panel.
 
+The [Debian desktop package](adr/0018-debian-desktop.md) uses the same
+Djinn build as the portable directory. Test the [menu launch](../tests/debian.py)
+and [per-user upgrade and rollback](../tests/install_user.py) in a disposable
+home before replacing a daily installation. The pinned NIL compiler
+retains absolute source paths in the native executable. Use neutral build
+paths for distribution until NIL supplies and verifies path remapping.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
