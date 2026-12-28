@@ -35,6 +35,10 @@ Keep these boundaries intact when changing navigation.
   in either order. Keep the control alive to collect both notifications.
 - GTK routes keystrokes to a view. DOM focus chooses an input inside that
   view. Test Ctrl+L after filling in a website form.
+- GTK can process Escape before WebKit finishes delivering typed characters.
+  Keep focus on the trusted control when dismissing a bookmark name or
+  filter. Test by typing into the editor and immediately pressing Escape
+  with a focused website input underneath. Also test a refused shortcut.
 - Raising an overlapping WebView leaves the old page focused. Transfer
   focus after placement when [cycling panels](docs/adr/0013-workspace-navigation.md).
   Keep the bottom strip in ID order. Reassigning IDs in stacking order on

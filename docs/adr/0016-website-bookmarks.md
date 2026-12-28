@@ -1,6 +1,6 @@
 # 0016 · Keep bookmarks with the website profile
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 

@@ -23,9 +23,11 @@ The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c96
 supplies an explicit mount for websites. The toolbar and panel frames
 keep using ephemeral views.
 
-[Bookmarks](adr/0016-website-bookmarks.md) are in development. Verify
-profile isolation across restarts, local search without network access,
-opening beside a live panel and explicit removal. Downloads remain open.
+[Bookmarks](adr/0016-website-bookmarks.md) follow the active profile.
+The [bookmark checks](../tests/bookmarks.py) exercise local filtering,
+selection, a site changing its address during review, temporary browsing,
+relaunch and profile cleanup. The [capacity test](../tests/capacity.py)
+checks opening beside a live panel on a full desktop. Downloads remain open.
 
 ## Linux development build
 
