@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 
-from browser import ROOT, Fixture, PAGES, on_display, routes, xdo
+from browser import Fixture, PAGES, on_display, routes, xdo
 
 
 # Each document retains its own input and caret. Raising a panel without
@@ -52,9 +52,9 @@ def exercise(edition, app, server, path):
                 raise AssertionError(f"{edition} expected {pending}, saw {seen}")
             pending.remove(actual)
 
-    def quiet():
+    def quiet(seconds=0.45):
         try:
-            actual = server.events.get(timeout=0.45)
+            actual = server.events.get(timeout=seconds)
         except Empty:
             return
         raise AssertionError(f"{edition} unexpected request {actual} after {seen}")
@@ -67,6 +67,20 @@ def exercise(edition, app, server, path):
         xdo("key", value[-1])
         expect(f"/text/p{index}/{value}")
 
+    def selected_text(expected):
+        # Verify WebKit or GTK has actually focused the field before
+        # typing or pressing Return. This clipboard belongs to Xvfb.
+        subprocess.run(["xsel", "--clipboard", "--clear"], check=True, timeout=3)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            xdo("key", "ctrl+a", "ctrl+c")
+            copied = subprocess.run(["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
+                                    text=True, capture_output=True, timeout=3)
+            if copied.returncode == 0 and copied.stdout == expected:
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"{edition} could not select {expected!r}")
+
     def drag(start, end, *, y=46, cancel=False):
         xdo("mousemove", "--window", window, str(start), "46", "mousedown", "1", "sleep", "0.12",
             "mousemove", "--window", window, str((start + end) // 2), "46", "sleep", "0.12",
@@ -74,7 +88,7 @@ def exercise(edition, app, server, path):
         if cancel:
             xdo("key", "Escape", "sleep", "0.3")
         xdo("mouseup", "1")
-        quiet()  # A stray click on the background workspace would reveal p1.
+        quiet(0.8)  # A stray click on the background workspace would reveal p1.
 
     def chooser(save=False):
         title = "^Save session with page addresses$" if save else "^Open Photon session$"
@@ -83,6 +97,7 @@ def exercise(edition, app, server, path):
         xdo("windowfocus", "--sync", dialog, "sleep", "0.45")
         if save:
             xdo("key", "ctrl+a", "type", "--delay", "8", str(path))
+            selected_text(str(path))
             xdo("key", "Return")
         else:
             # This edition's private GTK profile has a single Recent item.
@@ -127,9 +142,11 @@ def exercise(edition, app, server, path):
     expect("/shown")
     xdo("key", "ctrl+n")
     expect("/away")
-    xdo("sleep", "0.4", "key", "ctrl+n")
-    quiet()
-    xdo("key", "ctrl+shift+f", "sleep", "0.35")
+    quiet(0.8)
+    xdo("key", "ctrl+n")
+    quiet(0.8)
+    xdo("key", "ctrl+shift+f")
+    quiet(0.8)
     # Pull a background tab out of the strip, then move it to the second
     # slot and cancel a drag back. Cancellation should leave Stage intact.
     drag(435, 435, y=90)
@@ -137,11 +154,15 @@ def exercise(edition, app, server, path):
     drag(550, 410, cancel=True)
     # On a blank panel, the disabled page controls are skipped on the
     # way back from the address to the active title via the rename pencil.
-    xdo("key", "ctrl+l", "sleep", "0.35", "key", "--repeat", "6", "--delay", "100", "shift+Tab",
-        "sleep", "0.25", "key", "ctrl+shift+Left", "sleep", "0.35")
-    xdo("mousemove", "--window", window, "555", "46", "click", "--repeat", "2", "--delay", "110", "1",
-        "sleep", "0.35", "type", "--delay", "15", "Experiments")
-    xdo("key", "Return", "sleep", "0.35")
+    xdo("key", "ctrl+l", "sleep", "0.8", "key", "--repeat", "6", "--delay", "140", "shift+Tab",
+        "sleep", "0.3", "key", "ctrl+shift+Left")
+    quiet(0.8)
+    xdo("mousemove", "--window", window, "555", "46", "click", "--repeat", "2", "--delay", "110", "1")
+    selected_text("Workspace 3")
+    xdo("type", "--delay", "15", "Experiments")
+    selected_text("Experiments")
+    xdo("key", "Return")
+    quiet(0.8)
     chooser(save=True)
     saved = json.loads(path.read_bytes())
     desks = saved["desks"]
@@ -184,7 +205,7 @@ def run_in_xvfb():
                 env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"))
                 args = [*command, f"http://127.0.0.1:{server.server_port}/p1"]
                 with tempfile.TemporaryFile() as log, subprocess.Popen(
-                        args, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT) as app:
+                        args, cwd=home, env=env, stdout=log, stderr=subprocess.STDOUT) as app:
                     try:
                         exercise(edition, app, server, home / "Reordered.photon")
                     except BaseException:
