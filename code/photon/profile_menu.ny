@@ -8,6 +8,7 @@ import nil.std.system
 import nil.std.text
 import photon.session
 import photon.profiles
+import photon.bookmarks
 import photon.restart
 
 pub struct launch_options
@@ -78,6 +79,13 @@ end fn
 fn use_profile(desk: session, lease: profile_lease)
   desk.identity.directory = lease.directory
   desk.identity.name = lease.name
+  desk.identity.active = Option.Some(lease)
+  let saved = load_bookmarks(desk.identity.active)
+  if saved.is_error() then
+    desk.marks.problem = saved.unwrap_error()
+  else
+    desk.marks.items = saved.unwrap()
+  end if
 end fn
 
 pub fn start_profiles(control: recovery_control, desk: session, options: launch_options) -> text

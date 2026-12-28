@@ -29,6 +29,8 @@ session. No SDK is needed to run a packaged copy.
 | Command | Shortcut |
 | --- | --- |
 | Type an address or search | Ctrl+L |
+| Bookmark the page or edit its bookmark | Ctrl+D |
+| Find and open a bookmark | Ctrl+B |
 | New panel or close the selected panel | Ctrl+T or Ctrl+W |
 | Next or previous panel in this workspace | Ctrl+F6 or Ctrl+Shift+F6 |
 | New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
@@ -76,6 +78,20 @@ Use **Move to…** to send a panel to an existing or new workspace.
 **Escape** returns to your desktop.
 
 ![The workspace overview with three live layouts](docs/workspaces.png)
+
+## Bookmarks
+
+Press **Ctrl+D** on a page, check the address and give it a name.
+Press **Ctrl+B** to filter your bookmarks by name or address. **Enter**
+opens the result here. **Shift+Enter** opens it beside your work in a new
+panel. The list and search stay on this computer.
+
+![Photon’s bookmark list and selected address](docs/bookmarks.png)
+
+A named profile keeps its bookmarks across launches. **Temporary** keeps
+them only until you quit. Clearing site data preserves bookmarks. Removing
+a profile deletes its bookmarks. See [Bookmarks in the Linux guide](docs/linux-package.md#bookmarks)
+for keyboard controls and storage limits.
 
 ## Saving your work
 
@@ -240,11 +256,12 @@ execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
-For release checks, test website profiles, recovery after a forced exit, panel cycling, tab
+For release checks, test bookmarks, profiles, recovery after a forced exit, panel cycling, tab
 order, whole-session replacement, selective import and full live panel
 capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
 python3 -B tests/recovery.py
 python3 -B tests/navigation.py
@@ -263,7 +280,7 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Selective saving](docs/adr/0012-save-workspaces.md) ·
 [Workspace navigation](docs/adr/0013-workspace-navigation.md) ·
 [Session recovery](docs/adr/0014-session-recovery.md) ·
-[Website profiles](docs/adr/0015-website-profiles.md) · [Contributing](seed.md)
+[Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

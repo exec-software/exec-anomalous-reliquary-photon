@@ -88,6 +88,7 @@ PAGES = {
     "/one": b"First",
     "/two": LINK,
     "/three": b"""Third<script>
+        addEventListener('mousemove', () => fetch('/over/three'), {once:true});
         addEventListener('click', () => {
             addEventListener('blur', () => fetch('/left/three'), {once:true});
             fetch('/active/three');
@@ -250,8 +251,10 @@ def exercise(edition, command, server, *, confirm):
         loaded("/three")
         # Start on a real page, then wait for Ctrl+T to transfer focus.
         # A second Ctrl+L could select text partway through typing.
-        click(480, 340)
+        expect("/over/three", pointer=(480, 340))
+        xdo("click", "1")
         expect("/active/three")
+        xdo("mousemove", "--window", window, "440", "89")
         xdo("key", "ctrl+t")
         expect("/left/three")
         visit("/other")

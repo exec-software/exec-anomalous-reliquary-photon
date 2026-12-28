@@ -10,6 +10,7 @@ import nilwebview
 import photon.workspaces
 import photon.session
 import photon.profile_menu
+import photon.bookmark_menu
 import photon.archive
 import photon.address
 
@@ -95,6 +96,22 @@ fn bar_state(desk: session) -> text
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
     + ",\"note\":" + q(desk.note)
   let active = find_page(desk, front(d))
+  if desk.overlay == "" and desk.marks.problem == "" then
+    let saved = page_bookmark(desk)
+    if saved.is_some() then
+      out = out + ",\"canBookmark\":true,\"bookmarked\":" + flag(saved.unwrap().title != "")
+    end if
+  else if desk.overlay == "bookmarks" then
+    let mut rows = "["
+    for entry in desk.marks.items
+      if rows != "[" then rows = rows + "," end if
+      rows = rows + "[" + q(entry.title) + "," + q(entry.url) + "]"
+    end for
+    out = out + ",\"bookmarks\":" + rows + "]"
+  else if desk.marks.picked.is_some() and bookmark_sheet(desk) then
+    let item = desk.marks.picked.unwrap()
+    out = out + ",\"bookmark\":[" + q(item.title) + "," + q(item.url) + "]"
+  end if
   if profile_sheet(desk) then
     let mut names = "["
     for name in desk.identity.names

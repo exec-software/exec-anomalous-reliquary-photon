@@ -11,6 +11,7 @@ directory together. Launch from a graphical session with the following command.
 Photon opens on a dark desktop. The half-circle button switches to light.
 Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
 
+- **Ctrl+D** saves or edits a [bookmark](#bookmarks). **Ctrl+B** opens your list.
 - **Ctrl+T** opens a panel. Drag its title to move it and a lower corner
   to resize it. Click a panel in the bottom strip to bring it forward.
   **Ctrl+F6** and **Ctrl+Shift+F6** follow that strip forward and back,
@@ -52,6 +53,36 @@ as a fresh visit. Use normal mode for sites that submit forms.
 Up to twelve panels across ten workspaces share one WebKit session.
 Use this development build for testing.
 
+## Bookmarks
+
+Press **Ctrl+D** or click the ribbon beside the address bar. Check the
+address and edit the suggested name. Press **Enter** to save or **Escape**
+to cancel. The ribbon fills when the current address is bookmarked.
+Saving the same address again updates its name and moves it to the top.
+
+Open **Bookmarks → Show bookmarks** or press **Ctrl+B**. Search by name
+or address. Filtering happens locally. Select a result to see its full
+address and actions. Double-click to open it, or use the keyboard.
+
+| While looking at bookmarks | Shortcut |
+| --- | --- |
+| Select a result | ↑ or ↓ |
+| Open in the current panel | Enter |
+| Open in a new panel | Shift+Enter |
+| Rename the selected row | F2 |
+| Review removal of the selected row | Delete |
+| Cancel the review or close the list | Escape |
+
+**Temporary** keeps bookmarks in this window until you quit. A named
+profile stores its list in `bookmarks.json` in the [profile directory](#website-profiles).
+Names and full addresses are plain text. URLs may contain private search
+terms or other sensitive information. The list stays out of session files.
+Once opened, a page can appear in saved workspaces or session recovery.
+
+A list holds up to 256 bookmarks or 256 KiB. Names can use up to 160 UTF-8
+bytes. If the file is damaged, Photon leaves it alone. Close that profile
+and back up the file before moving it out of the directory to start over.
+
 ## Website profiles
 
 Photon starts with temporary website data on a fresh installation.
@@ -86,12 +117,12 @@ launch before any site opens.
 To remove a profile’s cookies, local storage and cache, close its window,
 launch Photon again and choose **Manage…** beside that name.
 Check the name and choose **Clear site data**. This may sign you out and remove offline work.
-Your other profiles, session recovery copy and manually saved files stay
+Bookmarks, other profiles, the recovery copy and manually saved files stay
 in place. Clearing local data does not delete an account on a website.
 
 To delete the profile as well, choose **Manage…** and then **Remove profile…**.
 Read the separate confirmation before proceeding. Removal also deletes
-that profile’s session recovery copy. Save any workspaces you need first.
+that profile’s bookmarks and session recovery copy. Save any workspaces you need first.
 
 Photon keeps each profile in `$XDG_DATA_HOME/org.anomalous.photon/profiles/NAME`.
 If the data directory is unset or relative, it uses

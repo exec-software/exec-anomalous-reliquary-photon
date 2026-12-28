@@ -26,6 +26,7 @@ fn addresses() -> bool
   if not resolves("http://intranet", "http://intranet") then return false end if
   if not resolves("Example.org:8443/a?b=c#d", "https://Example.org:8443/a?b=c#d") then return false end if
   if not resolves("HTTP://example.org/a%20b", "http://example.org/a%20b") then return false end if
+  if not resolves("https://example.org/π%DE%ad", "https://example.org/π%DE%ad") then return false end if
   if not resolves("https://localhost", "https://localhost") then return false end if
   if not resolves("localhost:8080/path", "http://localhost:8080/path") then return false end if
   if not resolves("localhost.example.org", "https://localhost.example.org") then return false end if
@@ -48,6 +49,9 @@ fn refusals() -> bool
     "https://" + userinfo_separator + "example.org", "https://" + "name" + userinfo_separator + "example.org",
     "https://example.org:65536", "example.org:0", "localhost:", "example.org:wrong",
     "https://bad host", "http://example.org/a b", "https://example.org/abc%2",
+    "https://example.org/%a0%", "https://example.org/%dE%ZZ",
+    "https://example.org/π" + from_byte(127), "https://example.org/" + from_bytes([194 as u8, 159 as u8]),
+    "https://example.org/a<b", "https://example.org/a>b", "https://example.org/a\"b",
     "https://example.org/%xx", "https://-host.org", "two..dots", "https://a.b-/",
     "httPs://[::1", "[1:2:3]", "[12345::]", "[1::2::3]", "[::1]tail", "https://[]/",
     "1.2.3.444", "127.0.0.01", "http://127.1", "https://host%40other.org",
