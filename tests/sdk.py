@@ -5,6 +5,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,18 +18,19 @@ class SDKUpgrade(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         script = Path(__file__).resolve().parents[1] / "scripts/dependencies.sh"
+        self.revision = re.search(r"^  revision=([a-f0-9]{40})$", script.read_text(), re.M)[1]
         (self.root / "scripts").mkdir()
         shutil.copy(script, self.root / "scripts")
         self.sdk = self.root / ".execute/djinn-runtime/nil-sdk"
         self.sdk.parent.mkdir(parents=True)
 
-    def publish_old(self, *, dirty=False):
+    def publish_old(self, *, dirty=False, revision=None):
         target = Path(".nil-sdk.store/versions") / ("a" * 64)
         version = self.sdk.parent / target
         (version / "nilstd").mkdir(parents=True)
         for name in ("nilbuild", "nilinterpreter"):
             (version / name).touch(mode=0o755)
-        source = {"revision": "76668871ca2a4da85434397f6640cb777ea52cdb", "worktree_dirty": dirty}
+        source = {"revision": revision or self.revision, "worktree_dirty": dirty}
         (version / "manifest.json").write_text(json.dumps({"source": source, "build": {"llvm": "ON"}}))
         self.sdk.symlink_to(target)
         return version.stat().st_ino
@@ -53,6 +55,15 @@ class SDKUpgrade(unittest.TestCase):
         self.assertNotEqual(self.upgrade().returncode, 0)
         self.assertTrue(self.sdk.is_symlink())
         self.assertEqual(self.sdk.stat().st_ino, inode)
+
+    def test_previous_pin_is_preserved_but_does_not_satisfy_the_upgrade(self):
+        inode = self.publish_old(revision="76668871ca2a4da85434397f6640cb777ea52cdb")
+        # Git is offline in this fixture. A real upgrade must try to fetch
+        # the new source instead of reporting success with the old SDK.
+        result = self.upgrade()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Moved the existing Photon development SDK", result.stdout)
+        self.assertEqual((self.sdk / "bin").stat().st_ino, inode)
 
     def test_manual_sdk_and_external_link_stay_in_place(self):
         external = self.root / "external"

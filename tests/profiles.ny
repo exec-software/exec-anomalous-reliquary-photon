@@ -8,6 +8,7 @@ import nil.std.io
 import nil.std.system
 import nil.std.text
 import photon.profiles
+import photon.recovery
 
 fn check(ok: bool, why: text)
   if not ok then panic(why) end if
@@ -22,7 +23,7 @@ fn stored(path: text, contents: text)
 end fn
 
 fn names_and_paths(base: text)
-  let root = base + "/photon/profiles"
+  let root = base + "/org.anomalous.photon/profiles"
   for name in ["9", "A b", "Work-1_2", "12345678901234567890123456789012"]
     check(valid_profile_name(name), "rejected valid name")
   end for
@@ -34,17 +35,17 @@ fn names_and_paths(base: text)
     and profile_path(root + "/Work/../New/site/data/db"), "unprotected profile path")
   check(not profile_path(root + "-other") and not profile_path(root + "/../manual.photon"), "blocked unrelated path")
   check(profile_names().unwrap().len() == 0 and open_profile("Missing", false).is_error()
-    and clear_profile_sites("Missing") != "" and not directory_exists(base + "/photon"), "created files before opt-in")
+    and clear_profile_sites("Missing") != "" and not directory_exists(base + "/org.anomalous.photon"), "created files before opt-in")
 end fn
 
 fn lifecycle(base: text)
-  let root = base + "/photon/profiles"
+  let root = base + "/org.anomalous.photon/profiles"
   check(set_environment_variable("XDG_DATA_HOME", base + "/./").unwrap(), "set data directory")
   let lease = open_profile("Work 1", true).unwrap()
   let dir = root + "/Work 1"
   let site = dir + "/site"
   check(lease.name == "Work 1" and lease.directory == dir, "wrong profile path")
-  for path in [base + "/photon", root, dir, site]
+  for path in [base + "/org.anomalous.photon", root, dir, site]
     check(is_private_directory(path).unwrap_or(false), "non-private directory")
   end for
   for path in [dir + "/profile.lock", dir + "/profile.version"]
@@ -79,7 +80,7 @@ fn lifecycle(base: text)
 end fn
 
 fn refusal(base: text)
-  let root = base + "/photon/profiles"
+  let root = base + "/org.anomalous.photon/profiles"
   let fake = root + "/Foreign"
   directory(fake)
   directory(fake + "/site")
@@ -102,12 +103,23 @@ fn refusal(base: text)
   check(profile_names().unwrap().len() == 2, "unrecognized entry in profile list")
 end fn
 
+fn shared_root(base: text)
+  # Linux permits both XDG variables to point at one directory. The
+  # temporary window must still be able to create its own recovery store.
+  check(set_environment_variable("XDG_STATE_HOME", base).unwrap(), "set common root")
+  let store = open_recovery()
+  check(store.problem == "" and keep_recovery(store, "temporary") == "", "shared root disturbed recovery")
+  check(clear_profile_sites("Work 1") == "" and read_text(base + "/photon/session.photon").unwrap() == "temporary",
+    "cleared temporary recovery")
+  check(clear_recovery(store) == "" and close_recovery(store) == "", "release temporary recovery")
+end fn
+
 fn fallback(base: text)
   let home = base + "/home"
   check(set_environment_variable("HOME", home).unwrap(), "select private home")
   check(set_environment_variable("XDG_DATA_HOME", "relative").unwrap(), "relative data directory")
   let lease = open_profile("First", true).unwrap()
-  check(lease.directory == home + "/.local/share/photon/profiles/First" and close_profile(lease) == "", "wrong HOME fallback")
+  check(lease.directory == home + "/.local/share/org.anomalous.photon/profiles/First" and close_profile(lease) == "", "wrong HOME fallback")
   check(unset_environment_variable("XDG_DATA_HOME").unwrap(), "unset data directory")
   check(profile_names().unwrap().len() == 1 and clear_profile_sites("First") == "", "missing HOME profile")
   check(unset_environment_variable("HOME").unwrap(), "unset home")
@@ -121,6 +133,7 @@ fn main() -> i32
   check(listing.count == 0 and close_listing(listing), "requires fresh empty data directory")
   names_and_paths(base)
   lifecycle(base)
+  shared_root(base)
   refusal(base)
   fallback(base)
   writeln("Photon profile storage passed")

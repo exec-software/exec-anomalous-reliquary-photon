@@ -41,10 +41,12 @@ pub fn valid_profile_name(name: text) -> bool
 end fn
 
 fn profile_root() -> text
+  # Keep the app ID distinct from the original "photon" state leaf,
+  # including on systems with a common XDG data and state directory.
   let data = get_environment_variable("XDG_DATA_HOME").unwrap_or("")
-  if is_absolute(data) then return normalize(data + "/photon/profiles") end if
+  if is_absolute(data) then return normalize(data + "/org.anomalous.photon/profiles") end if
   let home = get_environment_variable("HOME").unwrap_or("")
-  if is_absolute(home) then return normalize(home + "/.local/share/photon/profiles") end if
+  if is_absolute(home) then return normalize(home + "/.local/share/org.anomalous.photon/profiles") end if
   return ""
 end fn
 
