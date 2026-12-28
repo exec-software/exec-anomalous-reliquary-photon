@@ -431,7 +431,7 @@ def on_display(module):
                    GDK_SCALE="1", GDK_DPI_SCALE="1", GTK_THEME="Adwaita:dark", HOME=profile,
                    GTK_USE_PORTAL="0", GSETTINGS_BACKEND="memory",
                    XDG_CONFIG_HOME=profile + "/config", XDG_DATA_HOME=profile + "/data",
-                   XDG_CACHE_HOME=profile + "/cache", XDG_RUNTIME_DIR=profile,
+                   XDG_CACHE_HOME=profile + "/cache", XDG_STATE_HOME=profile + "/state", XDG_RUNTIME_DIR=profile,
                    NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
         for key in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
             env.pop(key, None)

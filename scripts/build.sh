@@ -16,7 +16,7 @@ build_photon() {
   local stage
   build_inputs
   stage=$(mktemp -d "$void/.imports.XXXXXXXX")
-  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application anomalous.desk; then
+  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application anomalous.desk anomalous.settings; then
     rm -rf -- "$stage"
     fail "Dimension could not stage the browser imports."
   fi
@@ -41,20 +41,32 @@ build_photon() {
   printf '%s\n' "$stamp" > "$out/inputs"
   echo "Built Photon for the NIL VM and native Linux." >&2
 }
+# Each execution route starts without a recovery store. Never touch a
+# developer's normal profile, even if a test stops partway through.
+run_check() (
+  if [[ $suite = recovery ]]; then
+    local profile
+    profile=$(mktemp -d "$void/.profile.XXXXXXXX")
+    trap 'rm -rf -- "$profile"' EXIT
+    export HOME=$profile XDG_STATE_HOME=$profile/state
+    mkdir -m 700 "$XDG_STATE_HOME"
+  fi
+  "$@"
+)
 check_photon() {
   python3 -B tests/sdk.py
   build_photon test
   local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition; do
+  for suite in model application workspaces archive composition recovery; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
     "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
         -o "$out/$suite.nil" "tests/$suite.ny"
-    "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/$suite.nil" -- "${args[@]}"
+    run_check "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/$suite.nil" -- "${args[@]}"
     "$NIL_SDK/nilassembler" -o "$out/$suite.o" "$out/$suite.nil"
     "$NIL_SDK/nillinker" -o "$out/$suite.native" "$out/$suite.o"
-    "$out/$suite.native" "${args[@]}"
+    run_check "$out/$suite.native" "${args[@]}"
   done
 }
 case ${1:-} in
