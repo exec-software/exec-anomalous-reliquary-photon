@@ -5,6 +5,7 @@ module photon.workspaces
 
 import nil.std.core
 import nil.std.text
+import photon.input
 import anomalous.desk
 
 pub const panel_limit: i32 = 12
@@ -77,20 +78,6 @@ pub fn locate(d: desktop, id: i32) -> Option<pane>
     if item.id == id then return Option.Some(item) end if
   end for
   return Option.None
-end fn
-
-fn plain_text(value: text) -> bool
-  let mut i = 0
-  while i < value.len()
-    let b = byte_at(value, i as i64)
-    if b < 32 or b == 127 then return false end if
-    if b == 194 then
-      let next = byte_at(value, (i + 1) as i64)
-      if next >= 128 and next <= 159 then return false end if
-    end if
-    i = i + 1
-  end while
-  return true
 end fn
 
 pub fn valid_title(title: text) -> bool

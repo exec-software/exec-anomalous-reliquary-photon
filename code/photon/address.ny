@@ -5,28 +5,13 @@ module photon.address
 
 import nil.std.core
 import nil.std.text
+import photon.input
 import nil.std.markup
 
 const limit: i32 = 4096
 const bad_host: text = "Check the host name and port."
 const bad_scheme: text = "Use an HTTP or HTTPS address."
 const too_long: text = "Use an address or search of at most 4,096 bytes."
-
-# Check before trimming. Browsers may remove tabs or line breaks while
-# parsing, which would change the scheme or authority seen by the reader.
-fn has_controls(value: text) -> bool
-  let mut i = 0
-  while i < value.len() do
-    let b = byte_at(value, i as i64)
-    if b < 32 or b == 127 then return true end if
-    if b == 194 then
-      let next = byte_at(value, (i + 1) as i64)
-      if next >= 128 and next <= 159 then return true end if
-    end if
-    i = i + 1
-  end while
-  return false
-end fn
 
 fn decimal(value: text, maximum: i32) -> i32
   if value.len() == 0 or value.len() > 5 then return -1 end if
@@ -202,7 +187,7 @@ end fn
 # Page requests never reach the search provider or acquire an implicit scheme.
 pub fn web_address(raw: text) -> Result<text, text>
   if raw.len() > limit then return Result.Error(too_long) end if
-  if has_controls(raw) then return Result.Error("Remove control characters from the address.") end if
+  if not plain_text(raw) then return Result.Error("Remove control characters from the address.") end if
   let prefix = scheme_length(raw)
   if prefix == 0 then return Result.Error(bad_scheme) end if
   return resolve_web(raw, prefix)
@@ -210,7 +195,7 @@ end fn
 
 pub fn resolve_input(raw: text) -> Result<text, text>
   if raw.len() > limit then return Result.Error(too_long) end if
-  if has_controls(raw) then return Result.Error("Remove control characters from the address.") end if
+  if not plain_text(raw) then return Result.Error("Remove control characters from the address.") end if
   let value = trim(raw)
   if value == "" then return Result.Error("Enter a web address or search terms.") end if
   let prefix = scheme_length(value)

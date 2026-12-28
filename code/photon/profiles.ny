@@ -195,7 +195,7 @@ end fn
 
 # Hold the same lease throughout review and confirmation. Openers never
 # replace a live profile, even if the user reuses a name after removal.
-fn current_profile(lease: profile_lease) -> bool
+pub fn current_profile(lease: profile_lease) -> bool
   if lease.closed or lease.retired or not valid_profile_name(lease.name)
     or not file_lock_is_held(lease.token).unwrap_or(false) then return false end if
   let root = profile_root()
@@ -224,8 +224,8 @@ end fn
 const unexpected: text = "This profile contains unexpected or unsafe files. Nothing was removed."
 
 # Only site/data and site/cache are opaque WebKit trees. Check everything
-# else before deleting any data. Keep a fixed list of the recovery files
-# to remove, so an unrecognized file never becomes a deletion target.
+# else before deleting any data. Keep a fixed list of relative
+# paths to remove, so an unrecognized file never becomes a deletion target.
 fn removal_entries(dir: text) -> Result<array<text>, text>
   let entries: array<text> = []
   let opened = open_listing(dir)
@@ -238,6 +238,9 @@ fn removal_entries(dir: text) -> Result<array<text>, text>
     let name = listing_name(top, i).unwrap_or("")
     if name == "recovery" then
       found = true
+    else if name == "bookmarks.json" then
+      ok = is_private_regular_file(dir + "/" + name).unwrap_or(false)
+      if ok then entries.push(name) end if
     else
       ok = name == "profile.lock" or name == "profile.version" or name == "site"
     end if
@@ -255,7 +258,7 @@ fn removal_entries(dir: text) -> Result<array<text>, text>
     let leaf = listing_name(listing, i).unwrap_or("")
     ok = (leaf == "session.photon" or leaf == "settings.bin" or leaf == "settings.lock")
       and is_private_regular_file(path + "/" + leaf).unwrap_or(false)
-    if ok then entries.push(leaf) end if
+    if ok then entries.push("recovery/" + leaf) end if
     i = i + 1
   end while
   if not close_listing(listing) or not ok then return Result.Error(unexpected) end if
@@ -268,11 +271,11 @@ fn remove_contents(lease: profile_lease, entries: array<text>) -> bool
   let recovery = dir + "/recovery"
   if not empty_tree(dir + "/site", 0) then return false end if
   for name in entries
-    if not private_dir(recovery) then return false end if
+    if name != "bookmarks.json" and not private_dir(recovery) then return false end if
     if name == "recovery" then
       if not delete(recovery).unwrap_or(false) then return false end if
     else
-      let file = recovery + "/" + name
+      let file = dir + "/" + name
       if not is_private_regular_file(file).unwrap_or(false) or not delete(file).unwrap_or(false) then return false end if
     end if
   end for
@@ -292,8 +295,8 @@ pub fn remove_leased_profile(lease: profile_lease) -> text
   let entries = plan.unwrap()
   let mut token: i64 = 0
   for leaf in entries
-    if leaf == "settings.lock" then
-      let lock = acquire_file_lock(lease.directory + "/recovery/settings.lock", false)
+    if leaf == "recovery/settings.lock" then
+      let lock = acquire_file_lock(lease.directory + "/" + leaf, false)
       if lock.is_error() then return "Session recovery is in use. Nothing was removed." end if
       token = lock.unwrap()
     end if
