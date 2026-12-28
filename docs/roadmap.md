@@ -3,6 +3,15 @@
 The Linux development build is v1-rc.1. Qualifying v1 requires separate
 evidence for the host, the browsing experience and the guest.
 
+## Everyday use on Linux
+
+Use Photon on Linux to test Anomalous interactions through Dimension and
+Lambda during development. Keep the workspace model and the trusted user
+decisions shared. Linux owns the GTK host, WebKit renderer and local paths.
+[Session recovery](adr/0014-session-recovery.md) is the next daily-use check.
+Exercise a real restart and an interrupted session before moving on to
+persistent site data, profile controls, bookmarks and downloads.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
