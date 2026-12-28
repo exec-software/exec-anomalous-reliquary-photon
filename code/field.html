@@ -440,7 +440,9 @@ function rail(state) {
   railKey = id;
   const row = el('rail');
   row.replaceChildren();
-  for (const [uid,url,folded,loading,requested] of state.panels) {
+  // Keep keyboard traversal and the strip independent of stacking.
+  const ordered = state.panels.slice().sort((a,b) => a[0]-b[0]);
+  for (const [uid,url,folded,loading,requested] of ordered) {
     const button = key(row,'','pick '+uid,'entry' + (uid===state.active ? ' selected':''));
     button.title = url || 'Start page';
     add(button,'span',(folded ? '▴ ' : loading ? '… ' : requested ? '↗ ' : '') + title(url));

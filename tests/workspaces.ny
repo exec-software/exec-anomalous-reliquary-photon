@@ -106,6 +106,42 @@ fn panel_actions()
   check(front(d) == 0 and space.panels.len() == 0, "close final panel")
 end fn
 
+fn panel_cycle()
+  let d = new_desktop()
+  let space = current_space(d)
+  run(d, "panel-prev")
+  check(front(d) == 0, "cycle opened a panel")
+  run(d, "new")
+  run(d, "fold 1")
+  run(d, "panel-next")
+  check(front(d) == 1 and locate(d, 1).unwrap().folded, "cycle changed the only panel")
+  for command in ["new", "new", "new", "desk-new", "new", "desk-left", "send 2 desk-2", "pick 3"]
+    run(d, command)
+  end for
+  let generation = d.strip.generation
+  for expected in [4, 1, 3, 4]
+    run(d, "panel-next")
+    check(front(d) == expected, "forward cycle followed stacking order or left the workspace")
+  end for
+  check(not locate(d, 1).unwrap().folded, "cycle did not restore a folded panel")
+  for expected in [3, 1, 4]
+    run(d, "panel-prev")
+    check(front(d) == expected, "reverse cycle missed a panel")
+  end for
+  run(d, "stage 4")
+  run(d, "panel-next")
+  check(front(d) == 1 and space.stage == 1 and space.pair == 0, "cycle left Stage")
+  run(d, "free")
+  run(d, "pair")
+  run(d, "panel-prev")
+  check(front(d) == 4 and space.stage == 4 and space.pair == 1, "cycle swapped pair sides")
+  run(d, "panel-prev")
+  check(front(d) == 3 and space.stage == 0 and space.pair == 0, "cycle trapped focus in pair")
+  check(d.strip.generation == generation and d.next_panel == 5, "cycle changed strip or allocated pages")
+  refuse(d, "panel-prev 1")
+  refuse(d, "panel-next 3")
+end fn
+
 fn transfers()
   let d = new_desktop()
   for command in ["new", "new", "pair", "desk-new", "new", "stage 3", "desk-left"]
@@ -234,6 +270,7 @@ fn main() -> i32
   overview_actions()
   workspace_lifecycle()
   panel_actions()
+  panel_cycle()
   transfers()
   limits_and_grid()
   invalid_commands()

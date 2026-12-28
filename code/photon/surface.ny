@@ -201,7 +201,7 @@ pub fn observe(desk: session)
   end for
   if focused != desk.observed then
     desk.observed = focused
-    if focused != 0 and focused != front(desk.layout) and not desk.focus then
+    if focused != 0 and focused != front(desk.layout) and not desk.focus and not desk.focus_panel then
       let clicked = find_page(desk, focused)
       if clicked.is_some() and displayed(desk, clicked.unwrap()) then
         let selected = arrange(desk, "pick " + num(focused))
@@ -246,6 +246,17 @@ pub fn refresh(bar: local_view, desk: session) -> text
       end if
     end for
     desk.order = order
+  end if
+  # GTK focus stays on the old document when a sibling is raised. Wait
+  # until the target has been placed and made visible before sending keys.
+  if desk.focus_panel and active.is_some() then
+    desk.focus_panel = false
+    let tab = active.unwrap()
+    if visible_page(tab) and widget_visible(tab.slot).unwrap_or(false) then
+      desk.focus = not focus_widget(tab.slot).unwrap_or(false)
+    else
+      desk.focus = true
+    end if
   end if
   if bar.painting == 0 then
     if desk.focus then

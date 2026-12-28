@@ -276,11 +276,13 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
   let keys: array<Widget> = []
   let titles = ["Open session…", "Save session…", "Save workspaces…", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
-    "New panel", "Close panel", "Focus address", "Reload", "Home", "Side by side", "Stage", "Return to desktop", "Tile panels"]
+    "New panel", "Close panel", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
+    "Side by side", "Stage", "Return to desktop", "Tile panels"]
   let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
-    "Ctrl+T", "Ctrl+W", "Ctrl+L", "Ctrl+R", "Ctrl+H", "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
+    "Ctrl+T", "Ctrl+W", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
+    "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
   let actions = ["load", "save", "export", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
-    "new", "close", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
+    "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
   let mut i = 0
   while i < 10
     titles.push("Workspace " + Convert.i32_to_text(i + 1))
@@ -289,7 +291,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Go to"]
-  let counts = [4, 5, 9, 10]
+  let counts = [4, 5, 11, 10]
   i = 0
   let mut group = 0
   for label in menus

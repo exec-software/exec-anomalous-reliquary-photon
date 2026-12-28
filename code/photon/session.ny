@@ -71,6 +71,7 @@ pub struct session
   light: bool
   dirty: bool
   focus: bool
+  focus_panel: bool
   quit: bool
   overlay: text
   note: text
@@ -88,7 +89,7 @@ end struct
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
-    light: false, dirty: true, focus: false, quit: false, overlay: "", note: "",
+    light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,
     drag: Option.None, reset: 0, restored: 0
   }
@@ -197,6 +198,7 @@ end fn
 pub fn invalidate(desk: session)
   desk.epoch = desk.epoch + 1
   desk.drag = Option.None
+  desk.focus_panel = false
   desk.dirty = true
 end fn
 
@@ -496,6 +498,13 @@ pub fn dispatch(desk: session, command: text) -> text
   if desk.overlay == "confirm-close" and command != "desk-close" then return "" end if
   if command == "desk-close" and desk.overlay != "confirm-close" then return "" end if
   if command == "export" then return review_workspaces(desk) end if
+  if command == "panel-next" or command == "panel-prev" then
+    if desk.overlay != "" or current_space(desk.layout).panels.len() < 2 then return "" end if
+    let issue = arrange(desk, command)
+    desk.focus = false
+    desk.focus_panel = true
+    return issue
+  end if
   if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home"
     or command == "back" or command == "forward") then
     return ""
