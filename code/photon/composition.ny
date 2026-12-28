@@ -102,3 +102,13 @@ pub fn combine(live: desktop, incoming: saved_session, selection: text) -> Resul
   let layout = desktop { strip: selected.unwrap(), spaces: spaces, serial: serial, next_panel: next_panel }
   return Result.Ok(addition { layout: layout, pages: pages })
 end fn
+
+# Start from an empty strip so the file contains only the chosen desks,
+# with fresh IDs and no counters inherited from the rest of the session.
+pub fn select_workspaces(source: saved_session, selection: text) -> Result<saved_session, text>
+  let empty = desktop { strip: empty_strip(), spaces: [], serial: 0, next_panel: 0 }
+  let result = combine(empty, source, selection)
+  if result.is_error() then return Result.Error(result.unwrap_error()) end if
+  let chosen = result.unwrap()
+  return Result.Ok(saved_session { layout: chosen.layout, pages: chosen.pages, light: source.light })
+end fn
