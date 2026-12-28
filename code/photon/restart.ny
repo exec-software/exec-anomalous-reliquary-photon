@@ -33,7 +33,8 @@ pub fn begin_recovery(control: recovery_control, desk: session, input: text)
     report(desk, "temporary", "")
     return
   end if
-  let store = open_recovery()
+  let store = if desk.identity.directory == "" then open_recovery()
+    else open_recovery_at(desk.identity.directory + "/recovery") end if
   control.store = Option.Some(store)
   if store.problem != "" then
     report(desk, "blocked", store.problem)

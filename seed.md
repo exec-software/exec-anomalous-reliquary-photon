@@ -65,6 +65,13 @@ Keep these boundaries intact when changing navigation.
   companion file before skipping an identical write. Ctrl+Q can exit
   before another tick. Flush before closing the views. Isolate
   `XDG_STATE_HOME` as well as `HOME` in every browser test.
+- WebKit chooses a network session when mounting a view. Use the
+  [profile mount](docs/adr/0015-website-profiles.md) only for sites.
+  Hold the active file lock through WebView teardown and the management
+  lock through both review screens. Reopening by name after confirmation
+  could target a different profile. Exercise two names on the same origin,
+  including a session-only cookie and a fresh process. Keep profile and
+  recovery roots distinct even when the XDG directories coincide.
 - A loaded panel needs two WebViews. The old 16-view limit could stop an
   eighth page loading. Exercise all twelve pages and slot reuse against the
   actual paired SDK and provider before changing either revision.

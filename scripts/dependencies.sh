@@ -32,14 +32,14 @@ checkout() {
 
 valid_sdk() {
   [ -x "$1/nilbuild" ] && [ -x "$1/nilinterpreter" ] && [ -d "$1/nilstd" ] &&
-    jq -e --arg revision "$revision" '.source.revision == $revision and
+    jq -e --arg revision "${2:-$revision}" '.source.revision == $revision and
       .source.worktree_dirty == false and .build.llvm == "ON"' "$1/manifest.json" >/dev/null
 }
 
 if [ "${1:-deps}" = sdk ]; then
   # The parent revision owns the exact unit list. Keep the SDK separate
   # from Web and WebView so a supplied flat SDK needs no source checkout.
-  revision=76668871ca2a4da85434397f6640cb777ea52cdb
+  revision=90ecc754f80c968d79467a7621bfd86791c39acc
   runtime=$PWD/.execute/djinn-runtime
   home=$runtime/nil-sdk
   sdk=$home/bin
@@ -50,7 +50,7 @@ if [ "${1:-deps}" = sdk ]; then
     link=$(readlink "$home")
     if ! printf '%s\n' "$link" | grep -Eq '^\.nil-sdk\.store/versions/[0-9a-f]{64}$' ||
        [ "$(readlink -f "$home")" != "$runtime/$link" ] ||
-       ! valid_sdk "$home"; then
+       { ! valid_sdk "$home" && ! valid_sdk "$home" 76668871ca2a4da85434397f6640cb777ea52cdb; }; then
       echo "Unmanaged SDK link at $home. Move it aside and use NIL_SDK for an external SDK." >&2
       exit 1
     fi
@@ -64,7 +64,7 @@ if [ "${1:-deps}" = sdk ]; then
       exit 1
     fi
     echo "Moved the existing Photon development SDK to $sdk"
-    if [ "${NIL_RUN_TESTS:-OFF}" = OFF ]; then exit 0; fi
+    if [ "${NIL_RUN_TESTS:-OFF}" = OFF ] && valid_sdk "$sdk"; then exit 0; fi
   fi
   if [ -e "$home" ] && { [ ! -d "$home" ] || [ -e "$home/nilbuild" ] || [ -L "$store" ]; }; then
     echo "An unmanaged SDK exists at $home. Move it aside to build a managed SDK." >&2
@@ -94,9 +94,9 @@ if [ "${1:-deps}" = sdk ]; then
   exit 0
 fi
 
-checkout exec-anomalous-dimension e0e1b4615d3d5f5967be6b688f312a07b36fa697 dimension
+checkout exec-anomalous-dimension bb1a2f8d15c9bbda7a505a8f590de4335dbd1c49 dimension
 checkout exec-nilf-web ce0c89ba06169b061e9d910c97d866f34ee772fe web
-checkout exec-nilf-webview 7096e807f840f8f9b4570ca5455736ff32d9e2da webview
+checkout exec-nilf-webview 735c5f408fb30c0a9f9f0305418880c18a5a45f4 webview
 cmake -S "$deps/webview" -B "$deps/provider" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build "$deps/provider" --target nilwebview --parallel "${JOBS:-2}"
 test -s "$deps/provider/native/libnilwebview.so"

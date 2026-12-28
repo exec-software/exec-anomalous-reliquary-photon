@@ -85,7 +85,11 @@ fn connect(store: recovery_store, create: bool) -> text
 end fn
 
 pub fn open_recovery() -> recovery_store
-  let dir = state_directory()
+  return open_recovery_at(state_directory())
+end fn
+
+# Named profiles supply their own sibling of the WebKit site directory.
+pub fn open_recovery_at(dir: text) -> recovery_store
   let store = recovery_store {
     enabled: false, last: "", problem: "", directory: dir,
     binding: Option.None, version: 0, closed: false

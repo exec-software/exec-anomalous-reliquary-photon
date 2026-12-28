@@ -12,8 +12,16 @@ decisions shared. Linux owns the GTK host, WebKit renderer and local paths.
 [portable settings](https://github.com/exec-software/exec-anomalous-dimension/blob/e0e1b4615d3d5f5967be6b688f312a07b36fa697/code/anomalous.settings/readme.md)
 for the preference and writer lock. The [restart test](../tests/recovery.py)
 checks both normal quit and forced termination, including review before
-visiting any saved address. Persistent site data, profile controls,
-bookmarks and downloads remain open.
+visiting any saved address.
+
+[Website profiles](adr/0015-website-profiles.md) use the shared
+[Dimension profile control](https://github.com/exec-software/exec-anomalous-dimension/blob/bb1a2f8d15c9bbda7a505a8f590de4335dbd1c49/code/anomalous.html.profile/readme.md)
+and [NIL WebView profile mount](https://github.com/exec-software/exec-nilf-webview/pull/8).
+The [Linux profile test](../tests/profiles.py) checks WebKit cookies,
+local storage, separate recovery copies and the two cleanup decisions.
+The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/docs/design/NIL-0228-linux-website-profiles.md)
+supplies an explicit mount for websites. The toolbar and panel frames
+keep using ephemeral views. Bookmarks and downloads remain open.
 
 ## Linux development build
 
@@ -64,7 +72,8 @@ bookmarks and downloads remain open.
    provider. Verify Wayland and X11, keyboard navigation, screen reader
    behavior, scaled displays, long sessions and process recovery.
 2. **Browsing policy.** Define site permissions, new windows, downloads,
-   storage, data clearing, profile isolation and certificate reporting.
+   per-site data controls and certificate reporting. Check storage and
+   profile isolation over longer sessions on the release kit.
    Review the browser boundary before recommending use with sensitive data.
 3. **Anomalous host.** Supply a guest web renderer, route search and address
    entry through the UNIBAR and bind each visit to an address-scoped

@@ -9,6 +9,7 @@ import nil.std.nildata
 import nilwebview
 import photon.workspaces
 import photon.session
+import photon.profile_menu
 import photon.archive
 import photon.address
 
@@ -90,9 +91,20 @@ fn bar_state(desk: session) -> text
   let mut out = common(desk, 0) + ",\"tabs\":" + tabs + "],\"desk\":" + q(d.strip.active)
     + ",\"panels\":" + summary(desk, current_space(d)) + ",\"overlay\":" + q(desk.overlay)
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
+    + ",\"profile\":" + q(desk.identity.name)
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
     + ",\"note\":" + q(desk.note)
   let active = find_page(desk, front(d))
+  if profile_sheet(desk) then
+    let mut names = "["
+    for name in desk.identity.names
+      if names != "[" then names = names + "," end if
+      names = names + q(name)
+    end for
+    let editing = if desk.identity.editing.is_some() then desk.identity.editing.unwrap().name else "" end if
+    out = out + ",\"profiles\":" + names + "],\"choosing\":" + flag(desk.identity.choosing)
+      + ",\"startup\":" + flag(desk.identity.startup) + ",\"clearing\":" + q(editing)
+  end if
   if active.is_some() then
     let tab = active.unwrap()
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
