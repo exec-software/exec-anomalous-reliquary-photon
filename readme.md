@@ -92,34 +92,36 @@ starts a fresh visit and cannot carry a form body.
 Use a clean x86-64 Linux checkout. Install Git, Bash, jq, pkg-config,
 a C++17 toolchain, CMake 3.21 or newer and development files for GTK 4
 and WebKitGTK 6.0 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/70c72d92ea6f3c182889e5b6a8d51e4f74bc3168/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/docs/getting-started/index.md).
 
-From the Photon repository, point `NIL_SDK` at the matching flat SDK or
-build the development SDK in a sibling directory.
-
-```sh
-git clone https://github.com/exec-software/exec-nilf.git ../photon-nilf
-(
-  cd ../photon-nilf
-  git checkout --detach 70c72d92ea6f3c182889e5b6a8d51e4f74bc3168
-  CMAKE_BUILD_PARALLEL_LEVEL=4 NIL_ENABLE_LLVM=ON NIL_RUN_TESTS=OFF ./scripts/build-sdk.sh
-)
-export NIL_SDK="$(cd ../photon-nilf/sdk && pwd -P)"
-```
-
-Then prepare the project and start Photon.
+From the Photon repository, run the following commands. If you already
+have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
+`./photon sdk`. An exported `NIL_SDK` takes precedence when building Photon.
 
 ```sh
 sh setup.sh --name photon
+./photon sdk
 ./photon deps
 ./photon build
 ./photon
 ```
 
-`deps` checks out the [pinned sources](scripts/dependencies.sh) for
-Dimension, NIL Web and NIL WebView and builds the Linux provider locally.
-The build uses Dimension's staging command and NIL's project builder.
-Build products and dependencies stay under the ignored Djinn directories.
+`sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
+initializes its 21 source repositories at their recorded commits and
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/nilf.units.json).
+It runs NIL’s Linux development SDK builder with LLVM and installs the
+flat SDK at `.execute/djinn-runtime/nil-sdk`. Set `NIL_RUN_TESTS=ON` to
+run the framework’s own CTest suite during that step.
+
+`deps` fetches Dimension, NIL Web and NIL WebView separately and builds
+the Linux provider. Photon stages the imports with Dimension and compiles
+with NIL’s project builder. Both setup commands use ignored Djinn directories.
+
+When upgrading from the earlier browser preview, preserve any local edits.
+Move the old `web`, `webview` and `provider` directories out of
+`.execute/djinn-void/deps/` before running `./photon deps`. To switch from a
+manually installed SDK, move the existing `.execute/djinn-runtime/nil-sdk`
+directory or link aside and unset `NIL_SDK` before running `./photon sdk`.
 
 ```sh
 ./photon vm https://example.org/
@@ -158,7 +160,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 
 [Release gates](docs/roadmap.md) · [Linux host](docs/adr/0006-linux-browser.md) ·
 [Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) ·
-[Overview and imports](docs/adr/0009-workspace-overview.md) · [Contributing](seed.md)
+[Overview and imports](docs/adr/0009-workspace-overview.md) ·
+[NIL source units](docs/adr/0010-nil-source-units.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

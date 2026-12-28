@@ -8,6 +8,13 @@ Start with [the Linux host](docs/adr/0006-linux-browser.md),
 [docs/agents.md](docs/agents.md). Audit with `djinn.photon.nildata`.
 The starter also carries a manifest for its bundled tools.
 
+For toolchain changes, start with [NIL source units](docs/adr/0010-nil-source-units.md).
+An empty source directory can be an uninitialized submodule. Use the
+parent’s recorded commits. Building from the latest branch of each unit
+can silently mix revisions. Check a fresh clone as well as a cached build.
+Keep Dimension on an SDK revision with `remove_desk` and the explicit
+HTML APIs.
+
 Keep these boundaries intact when changing navigation.
 
 - A committed page can still have a pending Dimension operation. Stop and

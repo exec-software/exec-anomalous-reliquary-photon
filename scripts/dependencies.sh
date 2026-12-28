@@ -35,9 +35,12 @@ if [ "${1:-deps}" = sdk ]; then
   # from Web and WebView so a supplied flat SDK needs no source checkout.
   revision=76668871ca2a4da85434397f6640cb777ea52cdb
   sdk=$PWD/.execute/djinn-runtime/nil-sdk
-  if [ -e "$sdk" ] && [ ! -L "$sdk" ]; then
-    echo "A local SDK already exists at $sdk. Move it aside to build a managed SDK." >&2
-    exit 1
+  store=${sdk%/*}/.nil-sdk.store
+  if [ -e "$sdk" ] || [ -L "$sdk" ]; then
+    if [ ! -L "$sdk" ] || [ "$(dirname "$(readlink -f "$sdk")")" != "$store/versions" ]; then
+      echo "An unmanaged SDK exists at $sdk. Move it aside to build a managed SDK." >&2
+      exit 1
+    fi
   fi
   checkout exec-nilf "$revision" nilf
   cd "$deps/nilf"
@@ -49,7 +52,7 @@ if [ "${1:-deps}" = sdk ]; then
     exit 1
   fi
   echo "Verified $(jq length nilf.units.json) NIL units at $revision."
-  NIL_SDK_DIR="$sdk" NIL_SDK_STORE_DIR="${sdk%/*}/.nil-sdk.store" NIL_BUILD_DIR="$PWD/build" \
+  NIL_SDK_DIR="$sdk" NIL_SDK_STORE_DIR="$store" NIL_BUILD_DIR="$PWD/build" \
     NIL_ENABLE_LLVM=ON NIL_ALLOW_DIRTY_SOURCE=OFF NIL_RUN_TESTS="${NIL_RUN_TESTS:-OFF}" \
     CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}" ./scripts/build-sdk.sh
   jq -e --arg revision "$revision" '.source.revision == $revision and
