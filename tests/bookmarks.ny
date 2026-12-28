@@ -10,6 +10,8 @@ import nil.std.text
 import photon.bookmarks
 import photon.profiles
 
+# Reject even an empty userinfo component, as in the address tests.
+const userinfo_separator: text = "@"
 const url: text = "https://example.org/λ?q=optics&page=2#light"
 const other: text = "http://localhost:8080/path#page"
 
@@ -23,7 +25,7 @@ fn temporary(base: text)
   for name in ["", "   ", "\n", "First\nSecond", "Tab\t", repeat("λ", 81)]
     check(save_bookmark(Option.None, empty, url, name).is_error(), "invalid bookmark title")
   end for
-  for address in ["", "not a URL", "example.org", "file:///local", "https://user@example.org",
+  for address in ["", "not a URL", "example.org", "file:///local", "https://" + userinfo_separator + "example.org",
     "HTTPS://example.org", "https://bad host.org", "https://example.org/\n"]
     check(save_bookmark(Option.None, empty, address, "Title").is_error(), "invalid bookmark address")
   end for
@@ -110,7 +112,7 @@ fn damaged()
     replace_first(valid, "\"Name\"", "false"), replace_first(valid, "Name", "Name "),
     replace_first(valid, "Name", "Name\\n"), replace_first(valid, "Name", repeat("a", 161)),
     replace_first(valid, "https://", "file:///"), replace_first(valid, "https://", ""),
-    replace_first(valid, "https://", "https://a@"), replace_first(valid, "Name", "Name\\u0000"),
+    replace_first(valid, "https://", "https://" + userinfo_separator), replace_first(valid, "Name", "Name\\u0000"),
     repeat(" ", 262144) + valid]
     refused(lease, source)
   end for
