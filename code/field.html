@@ -306,6 +306,57 @@ label.sheet:has(input:disabled) { cursor:default }
 }
 #bookmark[aria-pressed=true] svg { fill:currentColor }
 #bookmark svg { width:16px }
+#downloads { position:relative }
+#downloads.waiting,#downloads.running { color:var(--accent) }
+#downloads span { position:absolute; right:-3px; top:-3px; padding:0 3px; min-width:14px;
+  background:var(--accent); color:var(--on); box-shadow:0 0 0 2px var(--bar); font:bold 10px/14px system-ui,sans-serif }
+#downloads.running::after { content:''; position:absolute; bottom:0; width:20px; height:2px;
+  background:linear-gradient(90deg,var(--rule) 20%,var(--accent) 20% 80%,var(--rule) 80%) }
+#overlay .transfer-head { display:flex; align-items:center; flex-wrap:wrap; gap:12px 20px }
+.transfer-head h2 { display:flex; align-items:center; gap:10px }
+.transfer-head svg { width:24px; height:24px; color:var(--accent) }
+.transfer-head .summary { color:var(--dim); font-variant-numeric:tabular-nums; margin-left:auto }
+.transfers { padding-block:0 }
+.transfer { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:16px; padding:22px 0;
+  border-bottom:1px solid var(--rule); align-items:start }
+.transfer .file { width:32px; height:38px; color:var(--line); stroke-width:1.2 }
+.transfer .file use { color:var(--ink) }
+.transfer h3 { margin:0; font-weight:500; font-size:17px; color:var(--display); overflow-wrap:anywhere }
+.transfer .source,.transfer .path { margin-top:6px; font:13px/1.5 monospace; overflow-wrap:anywhere }
+.transfer .source { color:var(--dim) }
+.transfer h3,.transfer .source,.transfer .path,.transfer .issue {
+  direction:ltr; unicode-bidi:isolate; -webkit-user-select:text; user-select:text }
+.transfer .stats { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin-top:12px;
+  color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums }
+.transfer .status { color:var(--ink); font-weight:500 }
+.transfer:is(.requested,.progress,.failed) :is(.status,.file use),.transfer .issue { color:var(--accent) }
+.transfer .issue { font-size:13px; margin-top:6px; overflow-wrap:anywhere }
+.transfer progress { display:block; appearance:none; border:0; height:3px; width:100%; margin-top:10px;
+  background:var(--rule); accent-color:var(--accent) }
+.transfer progress::-webkit-progress-bar { background:var(--rule) }
+.transfer progress::-webkit-progress-value { background:var(--accent) }
+.transfer progress:indeterminate::-webkit-progress-bar { background:repeating-linear-gradient(115deg,
+  var(--rule) 0 7px,var(--accent) 7px 10px) }
+.transfer .choices { display:flex; flex-wrap:wrap; gap:8px }
+.transfer button { padding:0 12px; height:33px }
+.transfer button:not(.primary) { border:1px solid var(--rule) }
+.transfers .blank { min-height:100%; display:flex; flex-direction:column; justify-content:center;
+  align-items:center; text-align:center; padding:24px 0 }
+.transfers .blank svg { color:var(--line); width:152px; height:auto; margin-bottom:22px; stroke-width:1 }
+.transfers .blank h3 { font-size:24px; font-weight:400; letter-spacing:-.02em; color:var(--display); margin:0 }
+.transfers + #feedback { overflow-wrap:anywhere; max-height:22vh; overflow:auto }
+@media(max-width:660px) {
+  .transfer { grid-template-columns:26px minmax(0,1fr); gap:12px; padding:16px 0 }
+  .transfer .file { width:26px; height:31px }
+  .transfer .choices { grid-column:2 }
+  .transfer .choices:not(:has(button:not([hidden]))) { display:none }
+  .transfer-head .summary { font-size:12px }
+}
+@media(max-height:450px) {
+  .transfers .blank svg,.transfer-actions .info { display:none }
+  #overlay .transfer-head,.transfer-actions { padding-block:8px }
+  .transfer-actions { justify-content:flex-end }
+}
 #overlay .bookmark-head { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
 .bookmark-head h2,.bookmark-head .owner { display:flex; align-items:center; gap:10px }
 .bookmark-head h2 svg { width:24px; height:24px; color:var(--accent) }
@@ -374,6 +425,9 @@ label.sheet:has(input:disabled) { cursor:default }
     <symbol id="layers" viewBox="0 0 20 20"><path d="M2 6 10 2l8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></symbol>
     <symbol id="history" viewBox="0 0 20 20"><path d="M3 3v5h5M3 8a7.5 7.5 0 1 1 .5 5M10 6v4l3 2"/></symbol>
     <symbol id="ribbon" viewBox="0 0 20 20"><path d="M4.5 2.5H15.5V17L10 13.5 4.5 17Z"/></symbol>
+    <symbol id="download" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></symbol>
+    <symbol id="check" viewBox="0 0 20 20"><path d="m3 10 5 5 9-10"/></symbol>
+    <symbol id="issue" viewBox="0 0 20 20"><path d="M10 3v9m0 4v1"/></symbol>
     <symbol id="person" viewBox="0 0 20 20"><circle cx="10" cy="6" r="3.5"/><path d="M3 17c0-3.5 3.5-5.5 7-5.5s7 2 7 5.5Z"/></symbol>
   </defs>
 </svg>
@@ -386,6 +440,7 @@ label.sheet:has(input:disabled) { cursor:default }
       <button data-action="desk-new" title="New workspace (Ctrl+N)" aria-label="New workspace"><svg><use href="#plus"/></svg></button>
     </div>
     <div class="tools">
+      <button id="downloads" data-action="downloads" title="Downloads (Ctrl+J)" aria-label="Downloads" aria-keyshortcuts="Control+J"><svg aria-hidden="true"><use href="#download"/></svg><span aria-hidden="true" hidden></span></button>
       <button data-action="load" title="Open session (Ctrl+O)" aria-label="Open session"><svg viewBox="0 0 20 20"><path d="M2 16V4h6l2 2h7v3M2 16l3-7h14l-3 7Z"/></svg></button>
       <button data-action="save" title="Save session with page addresses (Ctrl+S)" aria-label="Save session"><svg viewBox="0 0 20 20"><path d="M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-5h8v5"/></svg></button>
       <div class="rule"></div>
@@ -706,6 +761,129 @@ function recoveryOptions(state, head, list, actions) {
   add(actions,'span','','info');
   key(actions,canChange ? 'Cancel':'Close','cancel').focus();
   if (canChange) key(actions,enabled ? 'Turn off and clear':'Turn on',enabled ? 'recovery-off':'recovery-on','primary');
+}
+function downloadSummary(state) {
+  const waiting = state.pendingDownloads || 0, active = state.activeDownloads || 0;
+  return [waiting && waiting + ' awaiting approval',active && active + ' in progress'].filter(Boolean).join('  ·  ');
+}
+function downloadIndicator(state) {
+  const button = el('downloads'), badge = button.querySelector('span');
+  const waiting = state.pendingDownloads || 0, summary = downloadSummary(state);
+  button.classList.toggle('waiting',waiting > 0);
+  button.classList.toggle('running',state.activeDownloads > 0);
+  badge.hidden = !waiting;
+  badge.textContent = waiting > 9 ? '9+' : String(waiting);
+  button.title = 'Downloads (Ctrl+J)' + (summary ? '  ·  ' + summary : '');
+  button.setAttribute('aria-label',button.title);
+}
+function downloadSize(bytes) {
+  const units = ['B','KiB','MiB','GiB','TiB'];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length-1) { bytes /= 1024; unit++; }
+  return bytes.toFixed(unit && bytes < 10 ? 1 : 0) + ' ' + units[unit];
+}
+const downloadLabels = {
+  requested:'Awaiting approval', progress:'Downloading', completed:'Saved', failed:'Failed', cancelled:'Cancelled'
+};
+// Site-supplied names, addresses and messages stay inert. Show unexpected
+// control characters visibly so a direction override cannot hide an extension.
+function downloadText(value) {
+  return (value || '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'�');
+}
+function downloadRow(id) {
+  const row = document.createElement('article');
+  row.innerHTML = '<svg class="file" viewBox="0 0 32 38" aria-hidden="true">' +
+    '<path d="M3 1h17l9 9v27H3ZM20 1v9h9"/><use x="7" y="13" width="18" height="18"/></svg>';
+  const icon = row.querySelector('use'), copy = add(row,'div');
+  const name = add(copy,'h3'), source = add(copy,'div','','source'), path = add(copy,'div','','path');
+  const stats = add(copy,'div','','stats'), status = add(stats,'span','','status'), size = add(stats,'span');
+  const meter = add(copy,'progress'), issue = add(copy,'div','','issue');
+  const buttons = add(row,'div','','choices');
+  // Recheck the live identity on activation. Newer requests can appear above
+  // this row between pointer down and click, or while the chooser is open.
+  function act(saving) {
+    if (!row.isConnected || current.overlay!=='downloads' || current.confirm) return;
+    const entry = current.downloads.find(d => d.id===id);
+    if (entry?.state==='requested' || (!saving && entry?.state==='progress'))
+      send((saving ? 'download-save ' : 'download-cancel ') + id);
+  }
+  const save = key(buttons,'Save as…',() => act(true),'primary');
+  const cancel = key(buttons,'Cancel',() => act(false));
+  function update(item) {
+    const waiting = item.state==='requested', running = item.state==='progress';
+    const total = item.total, received = item.received;
+    row.className = 'transfer ' + item.state;
+    icon.setAttribute('href',item.state==='completed' ? '#check' : item.state==='failed' ? '#issue' :
+      item.state==='cancelled' ? '#cross' : '#download');
+    const label = downloadText(item.name) || 'Download';
+    for (const [node,text] of [[name,label],[source,downloadText(item.url)],
+      [path,downloadText(item.path)],[issue,downloadText(item.detail)]]) {
+      if (node.textContent!==text) node.textContent = text;
+      node.hidden = !text;
+    }
+    status.textContent = downloadLabels[item.state];
+    size.textContent = waiting ? (total >= 0 ? downloadSize(total) : 'Size unknown') :
+      running && total > 0 ? downloadSize(received) + ' of ' + downloadSize(total) + '  ·  ' +
+        Math.min(100,Math.floor(received * 100 / total)) + '%' : downloadSize(received);
+    meter.hidden = !running;
+    meter.setAttribute('aria-label','Downloading ' + label);
+    if (total > 0) { meter.max = total; meter.value = received; }
+    else meter.removeAttribute('value');
+    save.hidden = !waiting;
+    cancel.hidden = !waiting && !running;
+    save.setAttribute('aria-label','Save as… ' + label);
+    cancel.setAttribute('aria-label','Cancel download of ' + label);
+  }
+  return {row,update};
+}
+let refreshDownloads;
+function downloadList(state, head, list, actions) {
+  head.classList.add('transfer-head');
+  add(head,'h2').innerHTML = '<svg aria-hidden="true"><use href="#download"/></svg>Downloads';
+  const summary = add(head,'span','','summary');
+  summary.setAttribute('role','status');
+  list.classList.add('transfers');
+  const rows = add(list,'div'), blank = add(list,'section','','blank');
+  blank.innerHTML = '<svg viewBox="0 0 164 110" aria-hidden="true">' +
+    '<circle cx="82" cy="55" r="49" opacity=".6"/><path d="M1 55H163M82 0V110" stroke-dasharray="2 4"/>' +
+    '<ellipse cx="82" cy="55" rx="82" ry="26" transform="rotate(-20 82 55)" stroke-dasharray="2 4"/>' +
+    '<path d="M52 63v17h60V63" fill="var(--field)" stroke="var(--ink)" stroke-width="1.5"/>' +
+    '<path d="M82 28v36M69 51l13 13 13-13" stroke="var(--accent)" stroke-width="2"/>' +
+    '<circle cx="135" cy="24" r="4" fill="var(--accent)" stroke="none"/></svg>';
+  add(blank,'h3',state.confirm ? 'Downloads unavailable' : 'No downloads yet');
+  add(blank,'p',state.confirm ? 'Launch Photon without --confirm to download files.' :
+    'When a site offers a file, choose Save as… here to pick where it goes.');
+  actions.classList.add('transfer-actions');
+  add(actions,'span',state.confirm ? '' : 'Closing a panel cancels its unfinished downloads.','info');
+  const clear = key(actions,'Clear finished','download-clear'), done = key(actions,'Done','cancel');
+  clear.title = 'Remove finished entries from this list. Saved files stay on disk.';
+  const entries = new Map();
+  // Keep the same buttons, keyboard focus and scroll position through
+  // progress updates. A retired action must never focus another file.
+  refreshDownloads = (next,initial=false) => {
+    const focused = document.activeElement;
+    const items = next.confirm ? [] : (next.downloads || []).filter(d =>
+      typeof d.id==='string' && /^[1-9][0-9]*$/.test(d.id) && Object.hasOwn(downloadLabels,d.state));
+    const live = new Set(items.map(d => d.id));
+    for (const [id,entry] of entries) {
+      if (!live.has(id)) { entry.row.remove(); entries.delete(id); }
+    }
+    let anchor = rows.firstChild;
+    for (const item of items) {
+      if (!entries.has(item.id)) entries.set(item.id,downloadRow(item.id));
+      const entry = entries.get(item.id);
+      entry.update(item);
+      if (entry.row!==anchor) rows.insertBefore(entry.row,anchor);
+      anchor = entry.row.nextSibling;
+    }
+    blank.hidden = !!items.length;
+    clear.hidden = !items.some(item => item.state!=='requested' && item.state!=='progress');
+    const text = downloadSummary(next) || (items.length ? count(items.length,'file') : '');
+    if (summary.textContent!==text) summary.textContent = text;
+    if (initial) (rows.querySelector('button:not([hidden])') || done).focus();
+    else if (!focused.isConnected || focused.hidden) done.focus({preventScroll:true});
+  };
+  refreshDownloads(state,true);
 }
 // The only inputs to the local library are names and addresses. Links,
 // icons and previews never trigger a network request while browsing it.
@@ -1058,6 +1236,7 @@ function overlay(state) {
     if (overlayKey) area.replaceChildren();
     bookmarkFilter = '';
     refreshMaps = null;
+    refreshDownloads = null;
     overlayKey = '';
     return;
   }
@@ -1067,8 +1246,11 @@ function overlay(state) {
     JSON.stringify([state.overlay,state.desk,state.tabs,state.preview,state.recovery,state.profiles,state.clearing,state.profile]);
   if (browse && el('filter')) {
     refreshMaps(state);
+  } else if (state.overlay==='downloads' && refreshDownloads) {
+    refreshDownloads(state);
   } else if (id !== overlayKey) {
     refreshMaps = null;
+    refreshDownloads = null;
     area.replaceChildren();
     const head = add(area,'div','','cap');
     const list = add(area,'div','','collection');
@@ -1077,6 +1259,7 @@ function overlay(state) {
     note.setAttribute('role','status');
     const actions = add(area,'div','','actions');
     if (browse) overview(state,head,list,actions);
+    else if (state.overlay==='downloads') downloadList(state,head,list,actions);
     else if (state.overlay==='bookmark-error') {
       add(head,'h2','Bookmarks unavailable');
       add(list,'p',state.note);
@@ -1240,6 +1423,7 @@ function desktop(state) {
   address = url;
   tabs(state);
   rail(state);
+  downloadIndicator(state);
   overlay(state);
   el('empty').hidden = !!state.overlay || !!state.panels.length;
   el('mode').title = state.light ? 'Switch to dark theme' : 'Switch to light theme';

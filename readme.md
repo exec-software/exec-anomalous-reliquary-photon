@@ -31,6 +31,7 @@ session. No SDK is needed to run a packaged copy.
 | Type an address or search | Ctrl+L |
 | Bookmark the page or edit its bookmark | Ctrl+D |
 | Find and open a bookmark | Ctrl+B |
+| Review, save or cancel downloads | Ctrl+J |
 | New panel or close the selected panel | Ctrl+T or Ctrl+W |
 | Next or previous panel in this workspace | Ctrl+F6 or Ctrl+Shift+F6 |
 | New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
@@ -78,6 +79,16 @@ Use **Move to…** to send a panel to an existing or new workspace.
 **Escape** returns to your desktop.
 
 ![The workspace overview with three live layouts](docs/workspaces.png)
+
+## Downloads
+
+Press **Ctrl+J** or click the download arrow to review files from any
+workspace. Choose **Save as…** to pick a new destination. The original
+request stays with its panel, even when it came from a form or a redirect.
+Keep that panel open until the transfer finishes. See the
+[Linux guide](docs/linux-package.md#downloads) for cancellation and file limits.
+
+![Photon reviewing a request while another panel downloads a file](docs/downloads.png)
 
 ## Bookmarks
 
@@ -176,7 +187,7 @@ The Git checkout includes the tool and its project driver. Use x86-64
 Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
 CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
 have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
@@ -193,7 +204,7 @@ sh setup.sh --name photon
 
 `sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
 initializes its 21 source repositories at their recorded commits and
-checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/nilf.units.json).
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
 flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. The first run with an
 older managed SDK moves the existing publication into this layout.
@@ -206,7 +217,7 @@ building needs no Git network access. `./photon build` runs the same Djinn
 build. Launching from source reuses a matching build.
 
 This build needs a matching NIL compiler and runtime, WebView provider,
-Matrix profile book and Dimension’s `anomalous.html.profile`. To upgrade
+Matrix profile and download books and Dimension’s `anomalous.html.profile`. To upgrade
 from the previous preview, preserve any local edits and move the older
 `nilf`, `dimension`, `webview` and `provider` checkouts, if present, out of
 `.execute/djinn-void/deps/`. Run `./photon sdk` and `./photon deps` again.
@@ -256,11 +267,12 @@ execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
-For release checks, test bookmarks, profiles, recovery after a forced exit, panel cycling, tab
-order, whole-session replacement, selective import and full live panel
-capacity. The last test needs enough memory for 25 mounted WebViews.
+For release checks, test downloads, bookmarks, profiles, recovery after a
+forced exit, panel cycling, tab order, whole-session replacement, selective
+import and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/downloads.py
 python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
 python3 -B tests/recovery.py
@@ -280,7 +292,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Selective saving](docs/adr/0012-save-workspaces.md) ·
 [Workspace navigation](docs/adr/0013-workspace-navigation.md) ·
 [Session recovery](docs/adr/0014-session-recovery.md) ·
-[Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) · [Contributing](seed.md)
+[Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) ·
+[Downloads](docs/adr/0017-approved-downloads.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

@@ -1,6 +1,6 @@
 # 0017 · Review downloads on the Linux desktop
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -27,9 +27,12 @@ received bytes privately beside the selected path and publishes a
 complete file without replacing an existing entry. Cancel and clean up
 when the owning WebView closes.
 
-Keep progress and recent results in memory. A completed file belongs to
-the user independently of website data, bookmarks, session recovery and
-clearing the list. A saved workspace carries no approval or pending
+Allow one transfer per mounted view. Keep up to 32 rows in memory,
+evicting only finished entries. Require real directory components and
+private permissions. Drain updates before close so that a completed save
+stays marked as saved even if another panel dispatched the event.
+Clearing the list, a website profile or session recovery leaves saved
+files intact. A saved workspace carries no approval or pending
 transfer. The Anomalous host will need its own destination grant.
 
 ## Tradeoffs

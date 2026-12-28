@@ -11,6 +11,7 @@ import photon.workspaces
 import photon.session
 import photon.profile_menu
 import photon.bookmark_menu
+import photon.downloads
 import photon.archive
 import photon.address
 
@@ -80,6 +81,26 @@ fn workspace_maps(desk: saved_session, saving: bool) -> text
   return out + "]"
 end fn
 
+fn download_state(desk: session) -> text
+  let mut waiting = 0
+  let mut active = 0
+  let mut rows = "["
+  for item in desk.downloads.items
+    if item.state == "requested" then waiting = waiting + 1 end if
+    if item.state == "progress" then active = active + 1 end if
+    if desk.overlay == "downloads" then
+      if rows != "[" then rows = rows + "," end if
+      rows = rows + "{\"id\":" + q(item.serial) + ",\"state\":" + q(item.state)
+        + ",\"name\":" + q(item.name) + ",\"url\":" + q(item.url) + ",\"path\":" + q(item.path)
+        + ",\"received\":" + Convert.i64_to_text(item.received) + ",\"total\":" + Convert.i64_to_text(item.total)
+        + ",\"detail\":" + q(item.detail) + "}"
+    end if
+  end for
+  let out = ",\"pendingDownloads\":" + num(waiting) + ",\"activeDownloads\":" + num(active)
+  if desk.overlay != "downloads" then return out end if
+  return out + ",\"downloads\":" + rows + "]"
+end fn
+
 fn bar_state(desk: session) -> text
   let d = desk.layout
   let mut tabs = "["
@@ -94,7 +115,7 @@ fn bar_state(desk: session) -> text
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
     + ",\"profile\":" + q(desk.identity.name)
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
-    + ",\"note\":" + q(desk.note)
+    + ",\"note\":" + q(desk.note) + download_state(desk)
   let active = find_page(desk, front(d))
   if desk.overlay == "" and desk.marks.problem == "" then
     let saved = page_bookmark(desk)

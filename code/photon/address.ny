@@ -184,6 +184,16 @@ fn resolve_web(value: text, prefix: i32) -> Result<text, text>
   return Result.Ok(scheme + rest)
 end fn
 
+# Response URLs are only displayed. WebKit can accept intranet hosts and
+# literal percent signs that the typed address resolver would refuse.
+pub fn display_source(url: text) -> bool
+  if url.len() > limit or not plain_text(url) or contains(url, " ") or contains(url, "\\") then return false end if
+  let prefix = scheme_length(url)
+  if prefix == 0 then return false end if
+  let authority = authority_of(url.substr(prefix, url.len() - prefix))
+  return authority != "" and not contains(authority, "@")
+end fn
+
 # Page requests never reach the search provider or acquire an implicit scheme.
 pub fn web_address(raw: text) -> Result<text, text>
   if raw.len() > limit then return Result.Error(too_long) end if

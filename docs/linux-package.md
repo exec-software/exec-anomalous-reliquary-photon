@@ -11,6 +11,7 @@ directory together. Launch from a graphical session with the following command.
 Photon opens on a dark desktop. The half-circle button switches to light.
 Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
 
+- **Ctrl+J** reviews [downloads](#downloads) across all workspaces.
 - **Ctrl+D** saves or edits a [bookmark](#bookmarks). **Ctrl+B** opens your list.
 - **Ctrl+T** opens a panel. Drag its title to move it and a lower corner
   to resize it. Click a panel in the bottom strip to bring it forward.
@@ -52,6 +53,31 @@ as a fresh visit. Use normal mode for sites that submit forms.
 
 Up to twelve panels across ten workspaces share one WebKit session.
 Use this development build for testing.
+
+## Downloads
+
+When the download arrow shows a count, press **Ctrl+J** or choose
+**Session → Downloads**. Review the file name, source address and size.
+The address can include private information. **Save as…** opens the Linux
+file chooser. Select a new file in a writable folder. Cancelling the chooser
+leaves the request available. Choose **Cancel** in the list to decline it or
+stop a transfer. **Escape** closes the list while approved downloads continue.
+
+A panel handles one download at a time. Keep its source panel open until
+you see **Saved**. You can switch workspaces or open more panels. Closing
+the source panel, replacing the session or quitting stops unfinished work.
+There is no resume after interruption. A crash may leave a hidden temporary
+directory beside the chosen file.
+
+Photon never opens a downloaded file automatically. Existing files, paths
+through symbolic links, and Photon’s profile and recovery folders are
+refused. Use a local filesystem that supports private permissions. Downloads
+are disabled with `--confirm`.
+
+The list keeps up to 32 entries for this window. **Clear finished** removes
+completed, cancelled and failed entries. Your saved files remain on disk,
+including when you clear website data or remove a profile. Session files and
+recovery copies omit the list and save destinations.
 
 ## Bookmarks
 
