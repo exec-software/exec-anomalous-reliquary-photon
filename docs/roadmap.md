@@ -12,8 +12,10 @@ decisions shared. Linux owns the GTK host, WebKit renderer and local paths.
 [portable settings](https://github.com/exec-software/exec-anomalous-dimension/blob/e0e1b4615d3d5f5967be6b688f312a07b36fa697/code/anomalous.settings/readme.md)
 for the preference and writer lock. The [restart test](../tests/recovery.py)
 checks both normal quit and forced termination, including review before
-visiting any saved address. Persistent site data, profile controls,
-bookmarks and downloads remain open.
+visiting any saved address. [Website profiles](adr/0015-website-profiles.md) are the next Linux check.
+Exercise the shared Dimension and NIL WebView profile mount with real
+WebKit storage, separate recovery copies and an explicit clearing step.
+Bookmarks and downloads remain open.
 
 ## Linux development build
 
