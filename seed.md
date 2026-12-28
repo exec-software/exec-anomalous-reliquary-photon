@@ -58,6 +58,13 @@ Keep these boundaries intact when changing navigation.
   A background history change must never change an address after review.
   Bind the mask to the visible strip and revalidate the final selection.
   A window resize changes placement while keeping that same file review.
+- [Session recovery](docs/adr/0014-session-recovery.md) needs the dirty
+  flag before refresh. A page can change its URL without advancing the
+  workspace epoch. Paint acknowledgements also set the flag, so coalesce
+  changes and compare saved bytes. Check Dimension settings and the
+  companion file before skipping an identical write. Ctrl+Q can exit
+  before another tick. Flush before closing the views. Isolate
+  `XDG_STATE_HOME` as well as `HOME` in every browser test.
 - A loaded panel needs two WebViews. The old 16-view limit could stop an
   eighth page loading. Exercise all twelve pages and slot reuse against the
   actual paired SDK and provider before changing either revision.

@@ -42,6 +42,7 @@ session. No SDK is needed to run a packaged copy.
 | Arrange all panels into tiles | Ctrl+Shift+T |
 | Save all workspaces or open a session | Ctrl+S or Ctrl+O |
 | Save selected workspaces | Ctrl+Alt+S |
+| Manage session recovery | Ctrl+Alt+R |
 | Quit | Ctrl+Q |
 
 Drag a panel’s title bar to move it, or its lower corners to resize it.
@@ -107,11 +108,28 @@ the current pages and restores the complete file, including its theme.
 
 The file contains no cookies, history, form contents, scroll positions or grants.
 All workspaces share the running process’s temporary WebKit session.
-Photon does not automatically save or reopen workspaces on exit.
 
 In normal mode WebKit handles links, redirects and forms. Start with
 `./photon --confirm` to review requested addresses. Approval in that mode
 starts a fresh visit and cannot carry a form body.
+
+## Session recovery
+
+Start Photon without an address and press **Ctrl+Alt+R**. Choose **Turn on**
+to keep one local copy of your workspaces as you browse. Recovery starts
+off. The copy includes page addresses in plain text. It does not keep
+you signed in.
+
+On the next normal launch, review the layout and addresses before choosing
+**Continue session**. Photon waits for your approval before contacting any
+saved site. **Not now** leaves the copy untouched and pauses saving in this
+window. You can review it again at the next normal launch.
+
+![Reviewing the previous session with three workspaces before opening any sites](docs/session-recovery.png)
+
+Press **Ctrl+Alt+R** and choose **Turn off and clear** to remove that copy.
+For storage locations, interrupted saves and temporary launches, see
+[Session recovery in the Linux guide](docs/linux-package.md#session-recovery).
 
 ## Build from source
 
@@ -202,10 +220,12 @@ execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
-For release checks, test panel cycling, tab order, whole-session replacement, selective import
-and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
+For release checks, test recovery after a forced exit, panel cycling, tab
+order, whole-session replacement, selective import and full live panel
+capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/recovery.py
 python3 -B tests/navigation.py
 python3 -B tests/sessions.py
 python3 -B tests/combine.py
@@ -220,7 +240,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Overview and imports](docs/adr/0009-workspace-overview.md) ·
 [NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) ·
 [Selective saving](docs/adr/0012-save-workspaces.md) ·
-[Workspace navigation](docs/adr/0013-workspace-navigation.md) · [Contributing](seed.md)
+[Workspace navigation](docs/adr/0013-workspace-navigation.md) ·
+[Session recovery](docs/adr/0014-session-recovery.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)
