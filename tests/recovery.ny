@@ -20,6 +20,9 @@ end fn
 fn lifecycle(base: text)
   let dir = base + "/photon"
   let file = dir + "/session.photon"
+  check(recovery_path(file) and recovery_path(dir + "/./settings.lock")
+    and recovery_path(dir + "/other/../settings.bin"), "unprotected managed path")
+  check(not recovery_path(base + "/session.photon") and not recovery_path(dir + "/manual.photon"), "blocked manual export")
   let first = open_recovery()
   check(first.problem == "" and not first.enabled and first.last == "", "fresh session")
   check(clear_recovery(first) == "" and not directory_exists(dir), "created files before opt-in")
@@ -48,6 +51,7 @@ fn changed_files(base: text)
   let store = open_recovery()
   check(store.last == "third", "fixture lost its last snapshot")
   check(write_bytes_durable(file, to_bytes("outside"), true).unwrap(), "replace companion")
+  check(keep_recovery(store, "third") != "", "unchanged desktop masked a replaced file")
   check(keep_recovery(store, "fourth") != "" and store.problem != "", "overwrote changed file")
   check(clear_recovery(store) != "" and read_text(file).unwrap() == "outside", "deleted changed file")
   done(store)

@@ -36,6 +36,17 @@ fn state_directory() -> text
   return ""
 end fn
 
+# The file chooser is independent of recovery, including in a second
+# window. Never offer the managed files as manual export destinations.
+pub fn recovery_path(path: text) -> bool
+  let dir = state_directory()
+  if dir == "" then return false end if
+  let full = normalize(absolute(path))
+  if dirname(full) != normalize(dir) then return false end if
+  let name = basename(full)
+  return name == "session.photon" or name == "settings.bin" or name == "settings.lock"
+end fn
+
 fn read_copy(path: text) -> text
   if not is_private_regular_file(path).unwrap_or(false) then return "" end if
   let data = read_regular_bytes(path, max_bytes)
@@ -124,7 +135,6 @@ pub fn keep_recovery(store: recovery_store, encoded: text) -> text
   if store.closed then return unavailable end if
   if store.problem != "" then return store.problem end if
   if encoded == "" or encoded.len() > max_bytes then return cannot_save end if
-  if store.enabled and store.last == encoded then return "" end if
   if store.binding.is_none() then
     store.problem = initialize(store)
     if store.problem != "" then return store.problem end if
@@ -132,6 +142,9 @@ pub fn keep_recovery(store: recovery_store, encoded: text) -> text
   let file = store.directory + "/session.photon"
   if not current_copy(store) then
     store.problem = changed
+  else if store.enabled and store.last == encoded then
+    # An unchanged desktop still needs an intact copy on normal exit.
+    return ""
   else if not write_bytes_durable(file, to_bytes(encoded), store.enabled).unwrap_or(false) then
     store.problem = cannot_save
   else if not store.enabled and not set_preference(store, true) then

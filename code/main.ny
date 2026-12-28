@@ -19,6 +19,7 @@ import photon.workspaces
 import photon.archive
 import photon.surface
 import photon.restart
+import photon.recovery
 
 struct shell
   host: nil.std.ui::Window
@@ -83,6 +84,10 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
   if event.content == "" then return end if
   if action == "load" then
     open_file(desk, event.content)
+    return
+  end if
+  if recovery_path(event.content) then
+    desk.note = "Choose another filename. Photon uses this one for session recovery."
     return
   end if
   let mut contents = data

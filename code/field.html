@@ -601,9 +601,14 @@ function recoveryOptions(state, head, list, actions) {
   add(copy,'h3','What Photon saves');
   add(copy,'p','Workspace names, panel positions, theme and page addresses are saved in plain text on this computer. Addresses can contain private information.');
   add(copy,'p','The copy excludes cookies, form entries and browsing history.');
-  add(copy,'h3',mode==='temporary' ? 'Managing recovery' : 'When you return');
-  add(copy,'p',mode==='temporary' ? 'Start Photon without an address, search or --confirm to manage recovery.'
-    : 'Review the saved addresses before any site opens. Choose Not now to browse without updating the copy.');
+  add(copy,'h3',canChange ? 'When you return' : 'Managing recovery');
+  if (mode==='blocked') {
+    add(copy,'p','A local copy may still contain addresses. Close other Photon windows and restart. If the problem continues, see Session recovery in the Linux guide before moving any files.');
+  } else if (mode==='temporary') {
+    add(copy,'p','Start Photon without an address, search or --confirm to manage recovery.');
+  } else {
+    add(copy,'p','Review the saved addresses before any site opens. Choose Not now to browse without updating the copy.');
+  }
   if (enabled) add(copy,'p','Turning it off deletes the recovery copy. Your open pages and files you saved yourself are unaffected.');
   add(actions,'span','','info');
   key(actions,canChange ? 'Cancel':'Close','cancel').focus();
