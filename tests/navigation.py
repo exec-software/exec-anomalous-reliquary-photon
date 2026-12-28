@@ -153,8 +153,9 @@ def exercise(edition, app, server, path):
     drag(435, 589)
     drag(550, 410, cancel=True)
     # On a blank panel, the disabled page controls are skipped on the
-    # way back from the address to the active title via the rename pencil.
-    xdo("key", "ctrl+l", "sleep", "0.8", "key", "--repeat", "6", "--delay", "140", "shift+Tab",
+    # way back from the address. Traverse theme, Save, Open, Downloads,
+    # new workspace and the rename pencil to reach the active title.
+    xdo("key", "ctrl+l", "sleep", "0.8", "key", "--repeat", "7", "--delay", "140", "shift+Tab",
         "sleep", "0.3", "key", "ctrl+shift+Left")
     quiet(0.8)
     xdo("mousemove", "--window", window, "555", "46", "click", "--repeat", "2", "--delay", "110", "1")

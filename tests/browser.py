@@ -210,9 +210,14 @@ def exercise(edition, command, server, *, confirm):
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             xdo("key", "ctrl+c")
-            result = subprocess.run(
-                ["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
-                text=True, capture_output=True, timeout=3)
+            try:
+                result = subprocess.run(
+                    ["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
+                    text=True, capture_output=True, timeout=3)
+            except subprocess.TimeoutExpired:
+                # A slow clipboard owner can outlast a single read. Keep
+                # the outer deadline and still require the exact address.
+                continue
             if result.returncode == 0 and result.stdout == origin + previous:
                 return
             time.sleep(0.1)
