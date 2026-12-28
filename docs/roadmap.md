@@ -13,6 +13,9 @@ evidence for the host, the browsing experience and the guest.
   running session or explicitly confirm a full replacement.
   [Save selected workspaces](adr/0012-save-workspaces.md) to create a
   portable session without closing or reloading the other pages.
+  [Workspace navigation](adr/0013-workspace-navigation.md) is in progress.
+  Verify keyboard focus across live panels and tab order across saved
+  sessions with Dimension’s desk strip.
 - [Djinn](adr/0011-djinn-project-build.md) checks the project, builds both
   native and NIL VM executables and runs the test recipe. Its source package
   uses the Git index. The Linux package bundles the native target and provider.
