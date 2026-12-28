@@ -25,12 +25,13 @@ pub struct download_item
 end struct
 
 pub struct download_list
+  unavailable: bool
   serial: i64
   items: array<download_item>
 end struct
 
 pub fn new_downloads() -> download_list
-  return download_list { serial: 0, items: [] }
+  return download_list { unavailable: false, serial: 0, items: [] }
 end fn
 
 pub fn unfinished(item: download_item) -> bool

@@ -850,11 +850,9 @@ function downloadList(state, head, list, actions) {
     '<path d="M52 63v17h60V63" fill="var(--field)" stroke="var(--ink)" stroke-width="1.5"/>' +
     '<path d="M82 28v36M69 51l13 13 13-13" stroke="var(--accent)" stroke-width="2"/>' +
     '<circle cx="135" cy="24" r="4" fill="var(--accent)" stroke="none"/></svg>';
-  add(blank,'h3',state.confirm ? 'Downloads unavailable' : 'No downloads yet');
-  add(blank,'p',state.confirm ? 'Launch Photon without --confirm to download files.' :
-    'When a site offers a file, choose Save as… here to pick where it goes.');
+  const title = add(blank,'h3'), hint = add(blank,'p');
   actions.classList.add('transfer-actions');
-  add(actions,'span',state.confirm ? '' : 'Closing a panel cancels its unfinished downloads.','info');
+  const info = add(actions,'span','Closing a panel cancels its unfinished downloads.','info');
   const clear = key(actions,'Clear finished','download-clear'), done = key(actions,'Done','cancel');
   clear.title = 'Remove finished entries from this list. Saved files stay on disk.';
   const entries = new Map();
@@ -877,6 +875,14 @@ function downloadList(state, head, list, actions) {
       anchor = entry.row.nextSibling;
     }
     blank.hidden = !!items.length;
+    const unavailable = next.confirm || next.downloadsUnavailable;
+    info.hidden = unavailable && !items.length;
+    if (!items.length) {
+      title.textContent = unavailable ? 'Downloads unavailable' : 'No downloads yet';
+      hint.textContent = next.confirm ? 'Launch Photon without --confirm to download files.' :
+        next.downloadsUnavailable ? 'Use the WebView provider included with this Photon build.' :
+        'When a site offers a file, choose Save as… here to pick where it goes.';
+    }
     clear.hidden = !items.some(item => item.state!=='requested' && item.state!=='progress');
     const text = downloadSummary(next) || (items.length ? count(items.length,'file') : '');
     if (summary.textContent!==text) summary.textContent = text;

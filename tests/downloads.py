@@ -160,10 +160,11 @@ def exercise(edition, command, server):
     def check_address():
         # Use only the clipboard of the disposable X server.
         subprocess.run(["xsel", "--clipboard", "--clear"], check=True, timeout=3)
-        xdo("key", "ctrl+l")
 
         def selected():
-            xdo("key", "ctrl+c")
+            # WebKit can settle the retained address after the first
+            # selection. Reselect it on retry and allow GTK to move focus.
+            xdo("key", "ctrl+l", "sleep", "0.25", "key", "ctrl+c")
             result = subprocess.run(["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
                                     text=True, capture_output=True, timeout=3)
             return result.returncode == 0 and result.stdout == origin + "/start"

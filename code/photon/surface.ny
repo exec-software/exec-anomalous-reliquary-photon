@@ -98,7 +98,8 @@ fn download_state(desk: session) -> text
   end for
   let out = ",\"pendingDownloads\":" + num(waiting) + ",\"activeDownloads\":" + num(active)
   if desk.overlay != "downloads" then return out end if
-  return out + ",\"downloads\":" + rows + "]"
+  return out + ",\"downloadsUnavailable\":" + flag(desk.downloads.unavailable)
+    + ",\"downloads\":" + rows + "]"
 end fn
 
 fn bar_state(desk: session) -> text

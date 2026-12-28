@@ -717,6 +717,7 @@ fn pump_content(desk: session, tab: page) -> text
         if enabled.is_error() then return failed(desk, tab, enabled.unwrap_error()) end if
         tab.engine = true
         tab.accepts_files = enable_downloads(view.surface).is_ok()
+        desk.downloads.unavailable = not tab.accepts_files
         if not tab.accepts_files then tab.warning = "Downloads are unavailable on this WebView." end if
       end if
       let shown = show_html(view)
