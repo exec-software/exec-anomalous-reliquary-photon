@@ -13,9 +13,15 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
 
 - **Ctrl+T** opens a panel. Drag its title to move it and a lower corner
   to resize it. Click a panel in the bottom strip to bring it forward.
+  **Ctrl+F6** and **Ctrl+Shift+F6** follow that strip forward and back,
+  unrolling the destination and moving keyboard focus with you.
   **Ctrl+W** closes the selected panel.
 - **Ctrl+N** creates a workspace. Use its pencil to rename it. Switch with
   **Alt+1** through **Alt+0**. **Ctrl+Shift+W** asks before closing a workspace.
+- Drag a workspace title to the highlighted edge of another tab. **Escape**
+  cancels a drag. With a title focused, **Ctrl+Shift+Left** and
+  **Ctrl+Shift+Right** move it one place. Number shortcuts and saved
+  sessions follow the new order.
 - **Ctrl+E** shows every workspace. Filter by name or address, use the
   arrow keys and press **Enter** to jump to a live page. **Move to…**
   sends a panel to another workspace or a new one. **Escape** goes back.

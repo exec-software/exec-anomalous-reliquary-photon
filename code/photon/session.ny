@@ -71,6 +71,7 @@ pub struct session
   light: bool
   dirty: bool
   focus: bool
+  focus_panel: bool
   quit: bool
   overlay: text
   note: text
@@ -81,6 +82,7 @@ pub struct session
   order: text
   observed: i32
   drag: Option<pane>
+  dragging_tab: bool
   reset: i64
   restored: i64
 end struct
@@ -88,9 +90,9 @@ end struct
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
-    light: false, dirty: true, focus: false, quit: false, overlay: "", note: "",
+    light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,
-    drag: Option.None, reset: 0, restored: 0
+    drag: Option.None, dragging_tab: false, reset: 0, restored: 0
   }
 end fn
 
@@ -194,9 +196,17 @@ fn prune(desk: session) -> text
   return ""
 end fn
 
+# A saved session can reuse strip generations. Check both the session
+# epoch and Dimension's strip generation before accepting a gesture.
+pub fn control_epoch(desk: session) -> text
+  return Convert.i64_to_text(desk.epoch) + "." + Convert.i64_to_text(desk.layout.strip.generation)
+end fn
+
 pub fn invalidate(desk: session)
   desk.epoch = desk.epoch + 1
   desk.drag = Option.None
+  desk.dragging_tab = false
+  desk.focus_panel = false
   desk.dirty = true
 end fn
 
@@ -214,13 +224,13 @@ pub fn arrange(desk: session, command: text) -> text
       return ""
     end if
   end if
-  let before = desk.layout.strip.generation
+  let before = desk.layout.strip.active
   let problem = apply_layout(desk.layout, command)
   if problem != "" then
     desk.note = problem
     return ""
   end if
-  if desk.layout.strip.generation != before or command == "desk-close" then
+  if desk.layout.strip.active != before or command == "desk-close" then
     desk.focus = false
     desk.observed = 0
   end if
@@ -455,7 +465,7 @@ pub fn dispatch(desk: session, command: text) -> text
     return ""
   end if
   if command == "cancel" or command == "escape" then
-    let dragging = desk.drag.is_some()
+    let dragging = desk.drag.is_some() or desk.dragging_tab
     invalidate(desk)
     desk.reset = desk.epoch
     if dragging then return "" end if
@@ -496,6 +506,23 @@ pub fn dispatch(desk: session, command: text) -> text
   if desk.overlay == "confirm-close" and command != "desk-close" then return "" end if
   if command == "desk-close" and desk.overlay != "confirm-close" then return "" end if
   if command == "export" then return review_workspaces(desk) end if
+  # The tab strip stays live in the overview. A cancelled drag consumes
+  # Escape without dismissing the overview or changing Stage.
+  if command == "desk-drag" or command == "desk-cancel" then
+    desk.dragging_tab = command == "desk-drag"
+    return ""
+  end if
+  if starts_with(command, "desk-move ") then
+    desk.dragging_tab = false
+    return arrange(desk, command)
+  end if
+  if command == "panel-next" or command == "panel-prev" then
+    if desk.overlay != "" or current_space(desk.layout).panels.len() < 2 then return "" end if
+    let issue = arrange(desk, command)
+    desk.focus = false
+    desk.focus_panel = true
+    return issue
+  end if
   if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home"
     or command == "back" or command == "forward") then
     return ""

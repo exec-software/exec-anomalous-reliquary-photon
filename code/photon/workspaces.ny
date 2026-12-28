@@ -136,6 +136,23 @@ fn close_space(d: desktop) -> text
   return ""
 end fn
 
+# Follow Dimension's new strip by identity. Keep the same live panel
+# stacks and publish both arrays only after all workspaces are accounted for.
+fn move_space(d: desktop, id: text, target: i32) -> text
+  let moved = move_desk(d.strip, id, target as i64)
+  if moved.is_error() then return moved.unwrap_error() end if
+  let strip = moved.unwrap()
+  let spaces: array<workspace> = []
+  for tab in strip.tabs
+    let index = desk_index(d, tab.id)
+    if index < 0 then return "That workspace no longer exists." end if
+    spaces.push(d.spaces[index])
+  end for
+  d.strip = strip
+  d.spaces = spaces
+  return ""
+end fn
+
 fn free_space(space: workspace)
   space.stage = 0
   space.pair = 0
@@ -311,6 +328,29 @@ fn panel_action(d: desktop, space: workspace, item: pane, args: array<text>) -> 
   return ""
 end fn
 
+# The rail follows stable panel IDs. Raising a panel only changes stacking.
+pub fn rail_index(space: workspace, id: i32) -> i32
+  let mut index = 0
+  for item in space.panels
+    if item.id < id then index = index + 1 end if
+  end for
+  return index
+end fn
+
+fn cycle_panel(d: desktop, space: workspace, previous: bool) -> text
+  let n = space.panels.len()
+  if n < 2 then return "" end if
+  let step = if previous then n - 1 else 1 end if
+  let target = (rail_index(space, front(d)) + step) % n
+  let verb = if space.stage != 0 and space.pair == 0 then "stage" else "pick" end if
+  for item in space.panels
+    if rail_index(space, item.id) == target then
+      return panel_action(d, space, item, [verb, Convert.i32_to_text(item.id)])
+    end if
+  end for
+  return "That panel no longer exists."
+end fn
+
 # Map commands carry the desk and panel shown together. Resolve both
 # before selecting a different desk, raising a pane or allocating a tab.
 fn map_action(d: desktop, args: array<text>) -> text
@@ -366,6 +406,9 @@ pub fn apply_layout(d: desktop, command: text) -> text
   end if
   let space = current_space(d)
   if command == "new" then return add_panel(d, space) end if
+  if command == "panel-next" or command == "panel-prev" then
+    return cycle_panel(d, space, command == "panel-prev")
+  end if
   if command == "pair" then return toggle_pair(space) end if
   if command == "free" then
     free_space(space)
@@ -380,6 +423,9 @@ pub fn apply_layout(d: desktop, command: text) -> text
   if args.length() < 2 then return "Unknown workspace command." end if
   let verb = args.items[0]
   if verb == "map" then return map_action(d, args.items) end if
+  if verb == "desk-move" and args.length() == 3 then
+    return move_space(d, args.items[1], number(args.items[2]))
+  end if
   if verb == "desk" and args.length() == 2 then return set_strip(d, select_desk(d.strip, args.items[1])) end if
   let mut need = 2
   if verb == "move" then need = 6 end if

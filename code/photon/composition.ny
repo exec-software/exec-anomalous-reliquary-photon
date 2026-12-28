@@ -86,15 +86,17 @@ pub fn combine(live: desktop, incoming: saved_session, selection: text) -> Resul
     if active == "" or original.id == source.strip.active then active = id end if
 
     let space = workspace { id: id, panels: [], stage: 0, pair: 0 }
+    # Keep stacking order in the array and rail order in the new IDs.
     for item in original.panels
-      next_panel = next_panel + 1
-      let page = copy_page(incoming.pages, item.id, next_panel)
+      let panel_id = next_panel + rail_index(original, item.id) + 1
+      let page = copy_page(incoming.pages, item.id, panel_id)
       if page.is_error() then return Result.Error(page.unwrap_error()) end if
       pages.push(page.unwrap())
-      space.panels.push(copy_panel(item, next_panel))
-      if original.stage == item.id then space.stage = next_panel end if
-      if original.pair == item.id then space.pair = next_panel end if
+      space.panels.push(copy_panel(item, panel_id))
+      if original.stage == item.id then space.stage = panel_id end if
+      if original.pair == item.id then space.pair = panel_id end if
     end for
+    next_panel = next_panel + original.panels.len()
     spaces.push(space)
   end for
   let selected = select_desk(strip, active)

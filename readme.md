@@ -30,9 +30,11 @@ session. No SDK is needed to run a packaged copy.
 | --- | --- |
 | Type an address or search | Ctrl+L |
 | New panel or close the selected panel | Ctrl+T or Ctrl+W |
+| Next or previous panel in this workspace | Ctrl+F6 or Ctrl+Shift+F6 |
 | New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
 | Select a workspace | Alt+1 through Alt+0 |
 | Previous or next workspace | Shift+Alt+Left or Shift+Alt+Right |
+| Move a focused workspace title left or right | Ctrl+Shift+Left or Ctrl+Shift+Right |
 | Find or move a panel across workspaces | Ctrl+E |
 | Reload or show the local start page | Ctrl+R or Ctrl+H |
 | Stage one panel or compare the front two | Ctrl+Shift+F or Ctrl+Shift+S |
@@ -46,6 +48,16 @@ Drag a panel’s title bar to move it, or its lower corners to resize it.
 Click the minus sign to roll it up. The bottom strip brings covered
 panels forward. Double-click a title bar to fill the desk temporarily.
 Tiling changes the saved positions. Stage and side-by-side leave them intact.
+
+**Ctrl+F6** follows the bottom strip from left to right and wraps around.
+It unrolls the destination and sends typing to the selected page. Stage
+follows you. A side-by-side pair keeps its sides until you leave the pair.
+
+Drag a workspace title past another tab’s midpoint and release at the
+highlighted edge. Hold near an end to scroll a long strip. **Escape**
+cancels the drag. Moving a background tab keeps your current workspace
+open. **Alt+1** through **Alt+0** and saved sessions follow the new order.
+Double-click the active workspace title or use its pencil to rename it.
 
 The address bar accepts HTTP and HTTPS. Bare domains use HTTPS. Type a
 scheme for a single-label intranet host and use punycode for international
@@ -137,8 +149,11 @@ with Dimension and compile the native and VM targets with NIL. After setup,
 building needs no Git network access. `./photon build` runs the same Djinn
 build. Launching from source reuses a matching build.
 
-When upgrading from the earlier browser preview, preserve any local edits.
-Move the old `web`, `webview` and `provider` directories out of
+This build needs Dimension’s `move_desk`. If you already have the older
+SDK checkout, move `.execute/djinn-void/deps/dimension` aside and run
+`./photon deps` to fetch the pinned revision. Preserve any local edits.
+When upgrading from the earlier browser preview, also
+move the old `web`, `webview` and `provider` directories out of
 `.execute/djinn-void/deps/` before running `./photon deps`. A flat SDK
 installed directly in the real `.execute/djinn-runtime/nil-sdk` directory
 still works. If you linked that directory manually, move the link aside
@@ -187,10 +202,11 @@ execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
-For release checks, test whole-session replacement, selective import
+For release checks, test panel cycling, tab order, whole-session replacement, selective import
 and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/navigation.py
 python3 -B tests/sessions.py
 python3 -B tests/combine.py
 python3 -B tests/capacity.py
@@ -203,7 +219,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) ·
 [Overview and imports](docs/adr/0009-workspace-overview.md) ·
 [NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) ·
-[Selective saving](docs/adr/0012-save-workspaces.md) · [Contributing](seed.md)
+[Selective saving](docs/adr/0012-save-workspaces.md) ·
+[Workspace navigation](docs/adr/0013-workspace-navigation.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

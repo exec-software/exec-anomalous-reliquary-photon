@@ -94,7 +94,7 @@ if [ "${1:-deps}" = sdk ]; then
   exit 0
 fi
 
-checkout exec-anomalous-dimension 32bcf11d15bbea85a01c233796e8d7ec8d07c541 dimension
+checkout exec-anomalous-dimension e0e1b4615d3d5f5967be6b688f312a07b36fa697 dimension
 checkout exec-nilf-web ce0c89ba06169b061e9d910c97d866f34ee772fe web
 checkout exec-nilf-webview 7096e807f840f8f9b4570ca5455736ff32d9e2da webview
 cmake -S "$deps/webview" -B "$deps/provider" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release

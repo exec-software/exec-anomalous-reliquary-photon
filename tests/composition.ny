@@ -56,13 +56,13 @@ fn all_spaces()
   check(d.strip.tabs[2].title == "Workspace" and d.strip.tabs[3].title == "Workspace", "duplicate titles")
   check(d.strip.tabs[4].title == "Empty λ" and d.spaces[4].panels.len() == 0, "empty workspace")
   let pair = d.spaces[2]
-  check(pair.id == "desk-4" and pair.stage == 5 and pair.pair == 4, "pair sides")
-  check(pair.panels[1].id == 5 and pair.panels[1].x == 10 and pair.panels[1].h == 400, "focus or geometry")
+  check(pair.id == "desk-4" and pair.stage == 4 and pair.pair == 5, "pair sides")
+  check(pair.panels[1].id == 4 and pair.panels[1].x == 10 and pair.panels[1].h == 400, "focus or geometry")
   let staged = current_space(d)
   check(staged.stage == 7 and staged.pair == 0 and front(d) == 7 and staged.panels[0].folded, "Stage or fold")
   let pages = result.pages
-  check(pages.len() == 4 and pages[0].id == 4 and pages[0].url == "https://example.org/right", "right binding")
-  check(pages[1].id == 5 and pages[1].url == "https://example.org/left", "left binding")
+  check(pages.len() == 4 and pages[0].id == 5 and pages[0].url == "https://example.org/right", "right binding")
+  check(pages[1].id == 4 and pages[1].url == "https://example.org/left", "left binding")
   check(pages[2].id == 6 and pages[2].url == "" and pages[3].id == 7, "Home or staged binding")
 
   # Mutations after the handoff must not leak through nested arrays or records.
@@ -85,7 +85,7 @@ fn partial()
   let incoming = decode_session(encode_session(fixture()).unwrap()).unwrap()
   let result = photon.composition::combine(live, incoming, "101").unwrap()
   let d = result.layout
-  check(d.strip.active == "desk-2" and current_space(d).stage == 2, "fallback to first selected desk")
+  check(d.strip.active == "desk-2" and current_space(d).stage == 1, "fallback to first selected desk")
   check(d.serial == 3 and d.next_panel == 2 and result.pages.len() == 2, "skipped items consumed IDs")
   check(d.strip.tabs[2].title == "Empty λ" and d.spaces[2].panels.len() == 0, "noncontiguous selection")
   let empty = photon.composition::combine(live, incoming, "001").unwrap()
@@ -121,7 +121,7 @@ fn save_selection()
   check(saved.layout.serial == 2 and saved.layout.next_panel == 2 and saved.pages.len() == 2, "selection size")
   check(saved.layout.strip.tabs[1].title == "Empty λ" and saved.layout.spaces[1].panels.len() == 0, "empty desk")
   let pair = current_space(saved.layout)
-  check(pair.stage == 2 and pair.pair == 1 and front(saved.layout) == 2, "preserve pair sides and focus")
+  check(pair.stage == 1 and pair.pair == 2 and front(saved.layout) == 1, "preserve pair sides and focus")
   check(pair.panels[1].x == 10 and pair.panels[1].y == 20 and pair.panels[1].w == 300
     and pair.panels[1].h == 400 and saved.pages[1].url == "https://example.org/left", "saved geometry and URL")
   check(encode_session(saved).unwrap() == encoded, "selection round trip")
@@ -136,6 +136,24 @@ fn save_selection()
   let blank = decode_session(encode_session(select_workspaces(source, "001").unwrap()).unwrap()).unwrap()
   check(not blank.light and blank.layout.serial == 1 and blank.layout.next_panel == 0
     and blank.pages.len() == 0 and front(blank.layout) == 0, "dark session with only an empty workspace")
+end fn
+
+fn rail_order()
+  let d = arrange(["new", "new", "new", "new", "drop 2", "pick 3"])
+  let source = saved_session { layout: d, light: false, pages: [
+    saved_page { id: 4, url: "https://example.org/last" },
+    saved_page { id: 3, url: "https://example.org/middle" },
+    saved_page { id: 1, url: "https://example.org/first" }
+  ] }
+  let saved = decode_session(encode_session(select_workspaces(source, "1").unwrap()).unwrap()).unwrap()
+  check(front(saved.layout) == 2 and saved.layout.next_panel == 3, "renumber sparse rail")
+  let added = photon.composition::combine(arrange(["new"]), saved, "1").unwrap()
+  let layout = added.layout
+  check(front(layout) == 3 and current_space(layout).panels[1].id == 4, "import changed stacking")
+  check(added.pages[1].id == 4 and added.pages[1].url == "https://example.org/last", "import lost binding")
+  for expected in [4, 2, 3]
+    check(apply_layout(layout, "panel-next") == "" and front(layout) == expected, "import changed rail order")
+  end for
 end fn
 
 fn limits()
@@ -159,7 +177,9 @@ fn limits()
   near.next_panel = 2147483645
   check(photon.composition::combine(near, incoming, "101").is_error(), "workspace ID overflow")
   let last = photon.composition::combine(near, incoming, "100").unwrap().layout
-  check(last.strip.active == "desk-2147483647" and front(last) == 2147483647, "last IDs")
+  check(last.strip.active == "desk-2147483647" and front(last) == 2147483646, "last IDs")
+  check(apply_layout(last, "panel-next") == "" and front(last) == 2147483647, "cycle to last ID")
+  check(apply_layout(last, "panel-next") == "" and front(last) == 2147483646, "wrap from last ID")
   near.next_panel = 2147483646
   check(photon.composition::combine(near, incoming, "010").is_error(), "panel ID overflow")
   near.next_panel = 2147483647
@@ -175,6 +195,7 @@ fn main() -> i32
   all_spaces()
   partial()
   save_selection()
+  rail_order()
   limits()
   writeln("Photon session composition passed")
   return 0

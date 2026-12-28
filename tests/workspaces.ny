@@ -106,6 +106,42 @@ fn panel_actions()
   check(front(d) == 0 and space.panels.len() == 0, "close final panel")
 end fn
 
+fn panel_cycle()
+  let d = new_desktop()
+  let space = current_space(d)
+  run(d, "panel-prev")
+  check(front(d) == 0, "cycle opened a panel")
+  run(d, "new")
+  run(d, "fold 1")
+  run(d, "panel-next")
+  check(front(d) == 1 and locate(d, 1).unwrap().folded, "cycle changed the only panel")
+  for command in ["new", "new", "new", "desk-new", "new", "desk-left", "send 2 desk-2", "pick 3"]
+    run(d, command)
+  end for
+  let generation = d.strip.generation
+  for expected in [4, 1, 3, 4]
+    run(d, "panel-next")
+    check(front(d) == expected, "forward cycle followed stacking order or left the workspace")
+  end for
+  check(not locate(d, 1).unwrap().folded, "cycle did not restore a folded panel")
+  for expected in [3, 1, 4]
+    run(d, "panel-prev")
+    check(front(d) == expected, "reverse cycle missed a panel")
+  end for
+  run(d, "stage 4")
+  run(d, "panel-next")
+  check(front(d) == 1 and space.stage == 1 and space.pair == 0, "cycle left Stage")
+  run(d, "free")
+  run(d, "pair")
+  run(d, "panel-prev")
+  check(front(d) == 4 and space.stage == 4 and space.pair == 1, "cycle swapped pair sides")
+  run(d, "panel-prev")
+  check(front(d) == 3 and space.stage == 0 and space.pair == 0, "cycle trapped focus in pair")
+  check(d.strip.generation == generation and d.next_panel == 5, "cycle changed strip or allocated pages")
+  refuse(d, "panel-prev 1")
+  refuse(d, "panel-next 3")
+end fn
+
 fn transfers()
   let d = new_desktop()
   for command in ["new", "new", "pair", "desk-new", "new", "stage 3", "desk-left"]
@@ -230,10 +266,43 @@ fn overview_actions()
   check(d.spaces[2].panels.len() == 1 and d.spaces.len() == 10, "refused transfer lost its panel")
 end fn
 
+fn workspace_order()
+  let d = new_desktop()
+  for command in ["new", "new", "pair", "pick 1", "desk-new", "rename Workspace",
+    "new", "stage 3", "desk-new", "desk desk-2"]
+    run(d, command)
+  end for
+  let original = d.strip
+  for command in ["desk-move", "desk-move desk-1", "desk-move gone 1", "desk-move desk-3 3",
+    "desk-move desk-1 01", "desk-move desk-2 -1", "desk-move desk-1 0 extra", "desk-move desk-1 4294967296"]
+    refuse(d, command)
+  end for
+  run(d, "desk-move desk-1 0")
+  check(d.strip.generation == original.generation and d.spaces[0].id == "desk-1", "no-op or invalid reorder")
+  run(d, "desk-move desk-1 2")
+  check(d.strip.generation == original.generation + 1 and original.tabs[0].id == "desk-1", "reorder generation")
+  check(d.strip.active == "desk-2" and front(d) == 3 and current_space(d).stage == 3, "background move changed Stage")
+  check(d.spaces[2].stage == 1 and d.spaces[2].pair == 2 and d.spaces[1].panels.len() == 0, "lost pair or empty desk")
+  run(d, "desk-move desk-2 1")
+  run(d, "desk-move desk-1 0")
+  check(front(d) == 3 and d.strip.active == "desk-2" and d.serial == 3 and d.next_panel == 3, "move changed identity")
+  let mut i = 0
+  for expected in ["desk-1", "desk-3", "desk-2"]
+    check(d.strip.tabs[i].id == expected and d.spaces[i].id == expected, "desks and tabs disagree")
+    i = i + 1
+  end for
+  run(d, "desk-right")
+  check(front(d) == 1 and current_space(d).pair == 2, "switch ignored moved order")
+  run(d, "desk-close")
+  check(d.strip.active == "desk-3" and front(d) == 0, "close ignored moved order")
+end fn
+
 fn main() -> i32
+  workspace_order()
   overview_actions()
   workspace_lifecycle()
   panel_actions()
+  panel_cycle()
   transfers()
   limits_and_grid()
   invalid_commands()

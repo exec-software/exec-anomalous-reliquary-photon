@@ -55,7 +55,11 @@ body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,tran
 #tabs { overflow-x:auto; scrollbar-width:none; gap:2px }
 .tab { border-bottom:2px solid transparent; padding:1px 6px 0 14px; height:100%; gap:6px; cursor:pointer }
 .tab.sel { color:var(--display); border-color:var(--accent); background:var(--wash) }
-.tab button:first-child { font-size:13px; font-weight:500; max-width:165px; min-width:56px; justify-content:flex-start }
+.tab button:first-child { font-size:13px; font-weight:500; max-width:165px; min-width:56px; justify-content:flex-start; touch-action:none }
+.tab.moving { opacity:.55; background:var(--wash) }
+.tab.moving button { cursor:grabbing }
+.tab.before { box-shadow:inset 3px 0 var(--accent) }
+.tab.after { box-shadow:inset -3px 0 var(--accent) }
 .tab button span,.entry span,.title,#destination,.long { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
 .tab button { color:inherit }
 .tab .count { font:11px monospace; color:var(--dim); border-left:1px solid var(--line); padding-left:8px; flex:none }
@@ -409,30 +413,119 @@ el('renameForm').onsubmit = event => {
   endRename();
 };
 el('rename').onblur = endRename;
+// Calculate a final slot among the other tabs. Leave the row intact
+// under the pointer until release, including while scrolling at an edge.
+let tabDrag = null, suppressTabClick = false;
+const strip = el('tabs');
+function markSlot() {
+  const d = tabDrag;
+  cancelAnimationFrame(d.frame);
+  d.marker?.classList.remove('before','after');
+  d.target = d.index;
+  const bounds = strip.getBoundingClientRect();
+  if (d.y < bounds.top-8 || d.y > bounds.bottom+8) return;
+  const step = d.x < bounds.left+22 ? -9 : d.x > bounds.right-22 ? 9 : 0;
+  const left = strip.scrollLeft;
+  strip.scrollLeft += step;
+  if (strip.scrollLeft !== left) d.frame = requestAnimationFrame(markSlot);
+  let target = 0;
+  for (const tab of strip.children) {
+    if (tab === d.tab) continue;
+    const box = tab.getBoundingClientRect();
+    if (d.x > box.left + box.width/2) target++;
+  }
+  d.target = target;
+  if (target === d.index) return;
+  d.marker = strip.children[target];
+  d.marker.classList.add(target < d.index ? 'before':'after');
+}
+function endTabDrag(commit=false) {
+  const d = tabDrag;
+  if (!d) return;
+  tabDrag = null;
+  cancelAnimationFrame(d.frame);
+  d.tab.classList.remove('moving');
+  d.marker?.classList.remove('before','after');
+  if (!commit) suppressTabClick = true;
+  if (commit && d.moving && d.target !== d.index) {
+    send('desk-move '+d.uid+' '+d.target, d.state);
+  } else {
+    strip.scrollLeft = d.scroll;
+    send('desk-cancel', d.state);
+  }
+}
+function trackTab(event) {
+  const d = tabDrag;
+  if (!d || d.pointer !== event.pointerId) return;
+  if (!d.moving && Math.hypot(event.clientX-d.startX, event.clientY-d.startY) >= 5) {
+    d.moving = suppressTabClick = true;
+    d.tab.classList.add('moving');
+  }
+  if (d.moving) {
+    d.x = event.clientX;
+    d.y = event.clientY;
+    markSlot();
+  }
+  if (event.type === 'pointerup') {
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    endTabDrag(d.moving || d.pick.contains(hit));
+  }
+}
+strip.onpointermove = strip.onpointerup = trackTab;
+strip.onpointercancel = strip.onlostpointercapture = event => {
+  if (tabDrag?.pointer === event.pointerId) endTabDrag();
+};
+strip.addEventListener('pointerdown', () => { suppressTabClick = false },true);
+for (const type of ['click','dblclick']) strip.addEventListener(type, event => {
+  // WebKit can synthesize a click on the captured title after a drop.
+  if (suppressTabClick && event.detail) event.stopPropagation();
+},true);
 function tabs(state) {
   const id = JSON.stringify([state.tabs, state.desk]);
   if (tabKey === id) return;
   tabKey = id;
   endRename();
-  const row = el('tabs');
-  row.replaceChildren();
+  const focused = current.desk === strip.dataset.selected &&
+    strip.querySelector('button[data-action]:focus-visible')?.dataset.action;
+  strip.dataset.selected = state.desk;
+  strip.replaceChildren();
   state.tabs.forEach(([uid, name, count], index) => {
     const active = uid === state.desk;
-    const tab = add(row,'div','',active ? 'tab sel':'tab');
+    const tab = add(strip,'div','',active ? 'tab sel':'tab');
     const pick = key(tab,'','desk ' + uid);
-    pick.title = name + ' (Alt+' + (index + 1) % 10 + ')';
+    pick.title = name + ' (Alt+' + (index + 1) % 10 + ') · Drag or use Ctrl+Shift+← / → to move';
     pick.setAttribute('aria-pressed', String(active));
+    pick.setAttribute('aria-keyshortcuts','Control+Shift+ArrowLeft Control+Shift+ArrowRight');
+    pick.onpointerdown = event => {
+      if (event.button !== 0 || !event.isPrimary || tabDrag || current.tabs.length < 2) return;
+      pick.setPointerCapture(event.pointerId);
+      tabDrag = {state:current, uid, tab, pick, index, pointer:event.pointerId,
+        startX:event.clientX, startY:event.clientY, scroll:strip.scrollLeft};
+      // GTK can dispatch Escape before the first WebKit motion arrives.
+      send('desk-drag');
+    };
+    pick.onkeydown = event => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      const target = index + (event.key === 'ArrowLeft' ? -1 : 1);
+      if (target >= 0 && target < current.tabs.length) send('desk-move '+uid+' '+target);
+    };
     add(pick,'span',name);
     add(pick,'span',String(count),'count').title = count + (count === 1 ? ' panel' : ' panels');
     if (active) {
+      // Re-selecting the current desk would invalidate the rename draft
+      // between the second click and Enter. In the overview it means Open.
+      pick.onclick = event => { if (!current.overlay) event.stopPropagation() };
       pick.ondblclick = rename;
       const edit = key(tab,'',rename,'rename');
       edit.title = 'Rename workspace';
       edit.setAttribute('aria-label',edit.title);
       edit.innerHTML = '<svg><use href="#pen"/></svg>';
-      tab.scrollIntoView({block:'nearest',inline:'nearest'});
     }
   });
+  const target = [...strip.querySelectorAll('button[data-action]')].find(b => b.dataset.action === focused);
+  if (target) target.focus();
+  (target || strip.querySelector('.sel'))?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function rail(state) {
   const id = JSON.stringify([state.panels,state.active]);
@@ -440,7 +533,9 @@ function rail(state) {
   railKey = id;
   const row = el('rail');
   row.replaceChildren();
-  for (const [uid,url,folded,loading,requested] of state.panels) {
+  // Keep keyboard traversal and the strip independent of stacking.
+  const ordered = state.panels.slice().sort((a,b) => a[0]-b[0]);
+  for (const [uid,url,folded,loading,requested] of ordered) {
     const button = key(row,'','pick '+uid,'entry' + (uid===state.active ? ' selected':''));
     button.title = url || 'Start page';
     add(button,'span',(folded ? '▴ ' : loading ? '… ' : requested ? '↗ ' : '') + title(url));
@@ -758,6 +853,7 @@ function panel(state) {
 }
 function photon(state) {
   if (drag && drag.state.epoch !== state.epoch) drag = null;
+  if (tabDrag && tabDrag.state.epoch !== state.epoch) endTabDrag();
   if (current && state.reset !== current.reset) {
     endRename();
     selected = -1;
@@ -857,6 +953,7 @@ document.addEventListener('pointercancel',cancelDrag);
 document.addEventListener('lostpointercapture',cancelDrag);
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
+    endTabDrag();
     endRename();
     el('address').value = address;
   }

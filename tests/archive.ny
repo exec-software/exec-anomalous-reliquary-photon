@@ -53,6 +53,11 @@ fn round_trip() -> text
   check(encode_session(copy).unwrap() == encoded, "noncanonical round trip")
   check(apply_layout(d, "stage 2") == "", "single Stage")
   check(decode_session(encode_session(copy).unwrap()).unwrap().layout.spaces[0].stage == 2, "lost Stage")
+  check(apply_layout(d, "desk-move desk-1 1") == "", "move staged workspace")
+  let moved = decode_session(encode_session(copy).unwrap()).unwrap()
+  check(moved.layout.spaces[0].id == "desk-2" and moved.layout.strip.tabs[1].id == "desk-1", "lost tab order")
+  check(front(moved.layout) == 2 and current_space(moved.layout).stage == 2, "lost moved selection")
+  check(moved.pages[2].url == copy.pages[2].url, "lost moved address")
   let blank = saved_session { layout: new_desktop(), pages: [], light: true }
   let home = decode_session(encode_session(blank).unwrap()).unwrap()
   check(home.light and home.pages.len() == 0, "blank field")
