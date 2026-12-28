@@ -4,7 +4,6 @@
 module photon.session
 
 import nil.std.core
-import nil.std.io
 import nil.std.text
 import nil.std.nildata
 import nil.std.ui

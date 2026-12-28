@@ -12,6 +12,12 @@ evidence for the host, the browsing experience and the guest.
   pages by workspace or address. Add selected saved workspaces to the
   running session or explicitly confirm a full replacement.
   One command builds native and NIL VM executables.
+- [NIL Framework #104](https://github.com/exec-software/exec-nilf/pull/104)
+  split the source tree into 21 pinned units. Photon’s optional
+  [SDK setup](adr/0010-nil-source-units.md) mounts the recorded commits
+  before running the upstream builder. Web and WebView remain independent.
+  The [dependency script](../scripts/dependencies.sh) pins the three
+  repositories and Dimension’s SDK branch by commit.
 - Dimension stages the HTML, desk and application modules, matches explicit
   navigation operations and discovers the repeatable page in Reactor.
   See [Dimension's web navigation decision](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0010-explicit-web-navigation.md).
@@ -19,12 +25,12 @@ evidence for the host, the browsing experience and the guest.
   supplies workspace identities, names, selection and removal.
 - [NIL Framework #98](https://github.com/exec-software/exec-nilf/pull/98) and
   [NIL WebView #5](https://github.com/exec-software/exec-nilf-webview/pull/5)
-  supply opt-in Linux browser navigation. Photon needs engine-owned
+  merged opt-in Linux browser navigation. Photon needs engine-owned
   form submissions, frame handling, history, top-level URL notifications
   and keyboard focus transfer between mounted controls. NIL free areas
   place, resize and raise the groups of live GTK children. A full session
-  uses 25 of the 32 WebViews shared by the runtime and provider. Keep the SDK and
-  provider revisions paired until the public SDK includes those features.
+  uses 25 of the 32 WebViews shared by the runtime and provider. Verify each new
+  SDK and provider combination against the live panel tests.
 - The [browser checks](../tests/browser.py) exercise real input on both
   execution routes using a loopback fixture. The [package guide](linux-package.md)
   covers the separately launchable native directory.
