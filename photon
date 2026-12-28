@@ -17,7 +17,7 @@ fail() { echo "Photon — $*" >&2; exit 1; }
 
 require_sdk() {
   [[ -x $NIL_SDK/nilbuild && -x $NIL_SDK/nilinterpreter && -d $NIL_SDK/nilstd ]] ||
-    fail "Set NIL_SDK to a flat NIL SDK. See readme.md."
+    fail "Run ./photon sdk or set NIL_SDK to a flat NIL SDK. See readme.md."
 }
 require_provider() {
   [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
@@ -100,13 +100,13 @@ package_photon() {
   echo "Launch $target/photon"
 }
 case ${1:-run} in
-  deps) exec sh scripts/dependencies.sh ;;
+  sdk|deps) [[ $# = 1 ]] || fail "Use ./photon $1 without arguments."; exec sh scripts/dependencies.sh "$1" ;;
   build) build_photon; exit ;;
   check) check_photon; exit ;;
   smoke) require_provider; check_photon; exec python3 tests/browser.py ;;
   package) [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"; package_photon "$2"; exit ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--confirm] [ADDRESS] | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--confirm] [ADDRESS] | sdk | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;

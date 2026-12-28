@@ -117,5 +117,7 @@ __pycache__/
 *.pyc
 
 # Staged browser runtime and local toolchain
+/.execute/djinn-runtime/nil-sdk
+/.execute/djinn-runtime/.nil-sdk.store/
 /.execute/djinn-runtime/photon/
 /artifacts/

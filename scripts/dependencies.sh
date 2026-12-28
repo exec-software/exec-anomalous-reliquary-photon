@@ -13,8 +13,9 @@ checkout() {
   revision=$2
   destination=$deps/$3
   if [ -e "$destination" ]; then
-    if [ "$(git -C "$destination" rev-parse HEAD)" != "$revision" ] ||
-       [ -n "$(git -C "$destination" status --porcelain)" ]; then
+    head=$(git -C "$destination" rev-parse HEAD)
+    changes=$(git -C "$destination" status --porcelain --ignore-submodules=none)
+    if [ "$head" != "$revision" ] || [ -n "$changes" ]; then
       echo "Expected a clean $name at $revision. Move $destination aside before retrying." >&2
       exit 1
     fi
@@ -29,9 +30,37 @@ checkout() {
   pending=
 }
 
+if [ "${1:-deps}" = sdk ]; then
+  # The parent revision owns the exact unit list. Keep the SDK separate
+  # from Web and WebView so a supplied flat SDK needs no source checkout.
+  revision=76668871ca2a4da85434397f6640cb777ea52cdb
+  sdk=$PWD/.execute/djinn-runtime/nil-sdk
+  if [ -e "$sdk" ] && [ ! -L "$sdk" ]; then
+    echo "A local SDK already exists at $sdk. Move it aside to build a managed SDK." >&2
+    exit 1
+  fi
+  checkout exec-nilf "$revision" nilf
+  cd "$deps/nilf"
+  git submodule update --init --recursive --checkout --jobs "${JOBS:-4}"
+  expected=$(jq -er 'to_entries | sort_by(.key)[] | "\(.value.commit) \(.key)"' nilf.units.json)
+  mounted=$(git submodule foreach --quiet 'printf "%s %s\n" "$(git rev-parse HEAD)" "$sm_path"')
+  if [ "$expected" != "$(printf '%s\n' "$mounted" | LC_ALL=C sort -k2)" ]; then
+    echo "Mounted NIL source units differ from nilf.units.json." >&2
+    exit 1
+  fi
+  echo "Verified $(jq length nilf.units.json) NIL units at $revision."
+  NIL_SDK_DIR="$sdk" NIL_SDK_STORE_DIR="${sdk%/*}/.nil-sdk.store" NIL_BUILD_DIR="$PWD/build" \
+    NIL_ENABLE_LLVM=ON NIL_ALLOW_DIRTY_SOURCE=OFF NIL_RUN_TESTS="${NIL_RUN_TESTS:-OFF}" \
+    CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}" ./scripts/build-sdk.sh
+  jq -e --arg revision "$revision" '.source.revision == $revision and
+    .source.worktree_dirty == false and .build.llvm == "ON"' "$sdk/manifest.json" >/dev/null
+  echo "Built the Photon development SDK at $sdk"
+  exit 0
+fi
+
 checkout exec-anomalous-dimension 32bcf11d15bbea85a01c233796e8d7ec8d07c541 dimension
-checkout exec-nilf-web 9ffbf69543d59bf0b971b81dfb38d1281e7acb64 web
-checkout exec-nilf-webview 53f0ffa6c2d9b5b9d8ad381567ec138ba9dd2bba webview
+checkout exec-nilf-web ce0c89ba06169b061e9d910c97d866f34ee772fe web
+checkout exec-nilf-webview 7096e807f840f8f9b4570ca5455736ff32d9e2da webview
 cmake -S "$deps/webview" -B "$deps/provider" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build "$deps/provider" --target nilwebview --parallel "${JOBS:-2}"
 test -s "$deps/provider/native/libnilwebview.so"
