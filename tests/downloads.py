@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 
-from browser import Fixture, on_display, routes, xdo
+from browser import Fixture, clipboard_matches, on_display, routes, xdo
 
 
 # Three full-height targets in the first panel. Only the original document
@@ -165,9 +165,7 @@ def exercise(edition, command, server):
             # WebKit can settle the retained address after the first
             # selection. Reselect it on retry and allow GTK to move focus.
             xdo("key", "ctrl+l", "sleep", "0.25", "key", "ctrl+c")
-            result = subprocess.run(["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
-                                    text=True, capture_output=True, timeout=3)
-            return result.returncode == 0 and result.stdout == origin + "/start"
+            return clipboard_matches(origin + "/start")
 
         wait_for(selected, "the original address in the toolbar")
 

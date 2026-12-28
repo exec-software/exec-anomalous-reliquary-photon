@@ -160,6 +160,17 @@ def xdo(*args):
     return subprocess.check_output(["xdotool", *args], text=True, timeout=45).strip()
 
 
+def clipboard_matches(expected):
+    # A slow owner on the private X display can outlast an individual
+    # read. Each caller retries within its deadline and requires exact text.
+    try:
+        result = subprocess.run(["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
+                                text=True, capture_output=True, timeout=3)
+    except subprocess.TimeoutExpired:
+        return False
+    return result.returncode == 0 and result.stdout == expected
+
+
 def exercise(edition, command, server, *, confirm):
     origin = f"http://127.0.0.1:{server.server_port}"
     args = list(command)
@@ -210,15 +221,7 @@ def exercise(edition, command, server, *, confirm):
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             xdo("key", "ctrl+c")
-            try:
-                result = subprocess.run(
-                    ["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
-                    text=True, capture_output=True, timeout=3)
-            except subprocess.TimeoutExpired:
-                # A slow clipboard owner can outlast a single read. Keep
-                # the outer deadline and still require the exact address.
-                continue
-            if result.returncode == 0 and result.stdout == origin + previous:
+            if clipboard_matches(origin + previous):
                 return
             time.sleep(0.1)
         raise AssertionError(f"{edition} did not select the address of {previous}")

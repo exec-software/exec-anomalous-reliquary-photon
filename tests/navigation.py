@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 
-from browser import Fixture, PAGES, on_display, routes, xdo
+from browser import Fixture, PAGES, clipboard_matches, on_display, routes, xdo
 
 
 # Each document retains its own input and caret. Raising a panel without
@@ -74,9 +74,7 @@ def exercise(edition, app, server, path):
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             xdo("key", "ctrl+a", "ctrl+c")
-            copied = subprocess.run(["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
-                                    text=True, capture_output=True, timeout=3)
-            if copied.returncode == 0 and copied.stdout == expected:
+            if clipboard_matches(expected):
                 return
             time.sleep(0.1)
         raise AssertionError(f"{edition} could not select {expected!r}")
