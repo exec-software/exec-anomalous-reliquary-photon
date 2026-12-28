@@ -20,7 +20,7 @@ For toolchain changes, start with [NIL source units](docs/adr/0010-nil-source-un
 An empty source directory can be an uninitialized submodule. Use the
 parent’s recorded commits. Building from the latest branch of each unit
 can silently mix revisions. Check a fresh clone as well as a cached build.
-Keep Dimension on an SDK revision with `remove_desk` and the explicit
+Keep Dimension on an SDK revision with `move_desk`, `remove_desk` and the explicit
 HTML APIs. Importing both `nil.std.io` and `nil.std.text` makes an
 unqualified `ends_with` ambiguous on this SDK. Keep the session dispatcher
 free of file I/O imports.
@@ -35,6 +35,14 @@ Keep these boundaries intact when changing navigation.
   in either order. Keep the control alive to collect both notifications.
 - GTK routes keystrokes to a view. DOM focus chooses an input inside that
   view. Test Ctrl+L after filling in a website form.
+- Raising an overlapping WebView leaves the old page focused. Transfer
+  focus after placement when [cycling panels](docs/adr/0013-workspace-navigation.md).
+  Keep the bottom strip in ID order. Reassigning IDs in stacking order on
+  import would change the next keyboard destination.
+- A captured tab title can receive a click after drop or cancellation.
+  Suppress that click and check the original strip generation and session
+  epoch before moving a tab. Test a background drag with a different
+  workspace selected.
 - Only the trusted field and frame controls issue commands. Validate
   the originating handle, epoch and selection. Hidden pages stay mounted.
   Keep drag previews out of the saved geometry and out of Stage.
