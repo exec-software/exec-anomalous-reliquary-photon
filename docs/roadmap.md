@@ -21,7 +21,11 @@ The [Linux profile test](../tests/profiles.py) checks WebKit cookies,
 local storage, separate recovery copies and the two cleanup decisions.
 The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/docs/design/NIL-0228-linux-website-profiles.md)
 supplies an explicit mount for websites. The toolbar and panel frames
-keep using ephemeral views. Bookmarks and downloads remain open.
+keep using ephemeral views.
+
+[Bookmarks](adr/0016-website-bookmarks.md) are in development. Verify
+profile isolation across restarts, local search without network access,
+opening beside a live panel and explicit removal. Downloads remain open.
 
 ## Linux development build
 
