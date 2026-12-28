@@ -85,6 +85,10 @@ body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,tran
 .entry.selected::before { background:var(--accent); border-color:var(--accent) }
 #message { color:var(--dim); font-size:12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:58% }
 #message.note { color:var(--accent); flex:none; max-width:72% }
+#recovery { color:var(--dim); border-left:1px solid var(--rule); padding-left:13px }
+#recovery.enabled svg,#recovery.alert { color:var(--accent) }
+#recovery svg { width:15px; height:15px }
+@media(max-width:830px) { #recovery span {display:none} }
 #footbar:has(.note) #rail { min-width:0 }
 @media(max-width:720px) {
   #footbar:has(.note) #rail, #footbar:has(.note) #total {display:none}
@@ -197,6 +201,20 @@ label.sheet:has(input:disabled) { cursor:default }
 .sheet section { flex:1; min-width:0; overflow-wrap:anywhere }
 .sheet strong { color:var(--display); font-size:17px; font-weight:500 }
 .sheet .url { margin-top:8px; font:13px/1.5 monospace; color:var(--dim); direction:ltr; unicode-bidi:isolate }
+.recovery-options { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,1.15fr);
+  align-content:center; gap:clamp(24px,6vw,100px); max-width:1020px; width:100%; margin:0 auto }
+#overlay .recovery-options { padding-inline:clamp(20px,5vw,64px) }
+.recovery-options section { min-width:0; align-self:center }
+.recovery-options .scheme { margin:12px 0; color:var(--line) }
+.recovery-options .top { border-color:var(--accent) }
+.recovery-options .top::before { color:var(--accent) }
+.recovery-options h3 { margin:0; font-weight:500; font-size:19px; color:var(--display); overflow-wrap:anywhere }
+.recovery-options p + h3 { margin-top:25px }
+.recovery-options small { font-size:13px; color:var(--dim) }
+@media(max-width:680px),(max-height:540px) {
+  .recovery-options { display:block }
+  .recovery-options section:first-child { display:none }
+}
 .collection.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(335px,100%),1fr));
   gap:26px 24px; align-content:start; align-items:start }
 .space { min-width:0 }
@@ -267,6 +285,7 @@ label.sheet:has(input:disabled) { cursor:default }
     <symbol id="layout" viewBox="0 0 20 20"><path d="M2 3h16v14H2zM10 3v14M10 10h8"/></symbol>
     <symbol id="pen" viewBox="0 0 20 20"><path d="m3 13 10-10 4 4L7 17H3ZM11 5l4 4"/></symbol>
     <symbol id="layers" viewBox="0 0 20 20"><path d="M2 6 10 2l8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></symbol>
+    <symbol id="history" viewBox="0 0 20 20"><path d="M3 3v5h5M3 8a7.5 7.5 0 1 1 .5 5M10 6v4l3 2"/></symbol>
   </defs>
 </svg>
 <div id="desktop" hidden>
@@ -317,6 +336,7 @@ label.sheet:has(input:disabled) { cursor:default }
     <button data-action="overview" title="Workspaces and panels (Ctrl+E)"><svg><use href="#layers"/></svg><span id="total"></span></button>
     <nav id="rail" aria-label="Panels in this workspace"></nav>
     <span id="message" role="status"></span>
+    <button id="recovery" data-action="recovery" aria-label="Session recovery"><svg><use href="#history"/></svg><span></span></button>
   </footer>
 </div>
 <section id="panel" hidden>
@@ -560,10 +580,42 @@ function scheme(parent, desk) {
   });
 }
 function count(n, name) { return n + ' ' + name + (n===1 ? '' : 's') }
+function recoveryOptions(state, head, list, actions) {
+  const mode = state.recovery;
+  const enabled = mode==='on' || mode==='paused';
+  const canChange = enabled || mode==='off';
+  add(head,'h2','Session recovery');
+  add(head,'p',mode==='paused' ? 'Paused for this window. Your previous session is still available on the next launch.'
+    : mode==='temporary' ? 'This launch leaves your recovery copy untouched.'
+    : mode==='blocked' ? 'Recovery is unavailable in this window.'
+    : enabled ? 'On for this window. Photon keeps one local copy as you browse.'
+    : 'Off. Turn it on to pick up where you left off, even after an unexpected exit.');
+  list.classList.add('recovery-options');
+  const active = state.maps.find(desk => desk.id===state.desk);
+  const figure = add(list,'section');
+  add(figure,'h3',active.title);
+  scheme(figure, active);
+  add(figure,'small',count(state.maps.length,'workspace') + '  ·  ' +
+    count(state.maps.reduce((n,d) => n+d.panels.length,0),'panel') + ' in this window');
+  const copy = add(list,'section');
+  add(copy,'h3','What Photon saves');
+  add(copy,'p','Workspace names, panel positions, theme and page addresses are saved in plain text on this computer. Addresses can contain private information.');
+  add(copy,'p','The copy excludes cookies, form entries and browsing history.');
+  add(copy,'h3',mode==='temporary' ? 'Managing recovery' : 'When you return');
+  add(copy,'p',mode==='temporary' ? 'Start Photon without an address, search or --confirm to manage recovery.'
+    : 'Review the saved addresses before any site opens. Choose Not now to browse without updating the copy.');
+  if (enabled) add(copy,'p','Turning it off deletes the recovery copy. Your open pages and files you saved yourself are unaffected.');
+  add(actions,'span','','info');
+  key(actions,canChange ? 'Cancel':'Close','cancel').focus();
+  if (canChange) key(actions,enabled ? 'Turn off and clear':'Turn on',enabled ? 'recovery-off':'recovery-on','primary');
+}
 function review(state, head, list, actions) {
   const all = state.preview.desks, replace = state.overlay==='replace';
-  const saving = state.overlay==='export';
-  if (saving) {
+  const saving = state.overlay==='export', resume = state.overlay==='resume';
+  if (resume) {
+    add(head,'h2','Continue your last session?');
+    add(head,'p','Continue to visit the addresses below and resume automatic saving. Choose Not now to keep this copy and start with an empty desktop.');
+  } else if (saving) {
     add(head,'h2','Save workspaces');
     add(head,'p','Only checked workspaces will be saved. Their addresses are stored as plain text and may contain private information.');
   } else {
@@ -574,8 +626,8 @@ function review(state, head, list, actions) {
   }
   const choices = [];
   for (const desk of all) {
-    const row = add(list,replace?'div':'label','','sheet');
-    if (!replace) {
+    const row = add(list,replace || resume?'div':'label','','sheet');
+    if (!replace && !resume) {
       const check = add(row,'input');
       check.type = 'checkbox';
       check.disabled = saving && desk.panels.some(page => page.url===null);
@@ -586,12 +638,20 @@ function review(state, head, list, actions) {
     scheme(row,desk);
     const details = add(row,'section');
     add(details,'strong',desk.title);
-    if (saving && desk.id===state.preview.active) add(details,'span','Current workspace','current');
+    if ((saving || resume) && desk.id===state.preview.active) add(details,'span','Current workspace','current');
     if (!desk.panels.length) add(details,'p','Empty workspace');
     for (const page of desk.panels) {
       if (page.url===null) add(details,'p','This workspace contains an address that cannot be saved.','unavailable');
       else add(details,'div',page.url || 'Start page','url');
     }
+  }
+  if (resume) {
+    add(actions,'span',count(all.length,'workspace') + '  ·  ' +
+      count(all.reduce((n,d) => n+d.panels.length,0),'panel') + '  ·  ' +
+      (state.preview.light ? 'Light':'Dark') + ' theme','info');
+    key(actions,'Not now','cancel').focus();
+    key(actions,'Continue session','continue-session','primary');
+    return;
   }
   if (replace) {
     key(actions,'Back to selection','review').focus();
@@ -640,7 +700,7 @@ function overlay(state) {
     overlayKey = '';
     return;
   }
-  const id = JSON.stringify([state.overlay,state.desk,state.tabs,state.preview]);
+  const id = JSON.stringify([state.overlay,state.desk,state.tabs,state.preview,state.recovery]);
   if (browse && el('filter')) {
     refreshMaps(state);
   } else if (id !== overlayKey) {
@@ -653,6 +713,7 @@ function overlay(state) {
     note.setAttribute('role','status');
     const actions = add(area,'div','','actions');
     if (browse) overview(state,head,list,actions);
+    else if (state.overlay==='recovery') recoveryOptions(state,head,list,actions);
     else if (state.overlay==='confirm-close') {
       const name = state.tabs.find(t => t[0]===state.desk)[1];
       add(head,'h2','Close workspace?');
@@ -663,7 +724,7 @@ function overlay(state) {
     } else review(state,head,list,actions);
   }
   overlayKey = id;
-  el('feedback').textContent = state.note;
+  el('feedback').textContent = state.overlay==='recovery' ? state.recoveryIssue : state.note;
 }
 // Search the local model. The schematic never samples website content.
 let refreshMaps;
@@ -828,6 +889,14 @@ function desktop(state) {
   el('message').classList.toggle('note', !!state.note);
   el('message').title = state.note;
   el('message').textContent = state.note || (state.stage ? 'Esc   Return to desktop' : 'Free desktop');
+  const recovery = el('recovery');
+  const status = state.recoveryIssue ? 'Recovery unavailable' :
+    state.recovery==='paused' ? 'Recovery paused' : state.recovery==='on' ? 'Recovery on' : 'Recovery off';
+  recovery.querySelector('span').textContent = status;
+  recovery.title = (state.recoveryIssue || status) + ' (Ctrl+Alt+R)';
+  recovery.setAttribute('aria-label', 'Session recovery. ' + status);
+  recovery.classList.toggle('enabled', state.recovery==='on');
+  recovery.classList.toggle('alert', !!state.recoveryIssue);
   if (!state.overlay && state.focus) {
     endRename();
     el('address').focus();
@@ -864,7 +933,8 @@ function photon(state) {
     drag.sent = '';
     preview();
   }
-  document.documentElement.dataset.lambdaTheme = state.light ? 'light':'dark';
+  const light = state.overlay==='resume' ? state.preview.light : state.light;
+  document.documentElement.dataset.lambdaTheme = light ? 'light':'dark';
   document.body.classList.toggle('desktop',!state.id);
   el('desktop').hidden = !!state.id;
   el('panel').hidden = !state.id;

@@ -18,6 +18,7 @@ import nil.std.text
 import photon.workspaces
 import photon.archive
 import photon.surface
+import photon.restart
 
 struct shell
   host: nil.std.ui::Window
@@ -29,6 +30,7 @@ struct shell
   export_data: text
   command: text
   origin: i32
+  recovery: recovery_control
 end struct
 
 fn check_package(path: text) -> text
@@ -110,6 +112,9 @@ end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if command == "recovery" or desk.overlay == "recovery" or desk.overlay == "resume" then
+    return recovery_action(ui.recovery, desk, command)
+  end if
   if starts_with(command, "write ") then
     if desk.overlay != "export" then return "" end if
     desk.dirty = true
@@ -234,6 +239,7 @@ end fn
 fn run(ui: shell, desk: session, markup: text, input: text) -> text
   let issue = arrange(desk, "new")
   if issue != "" then return issue end if
+  begin_recovery(ui.recovery, desk, input)
   if input != "" then
     let opened = dispatch(desk, "open " + input)
     if opened != "" then return opened end if
@@ -264,6 +270,7 @@ fn run(ui: shell, desk: session, markup: text, input: text) -> text
       let issue = act(ui, desk, command)
       if issue != "" or desk.quit then return issue end if
     end if
+    update_recovery(ui.recovery, desk)
     let render_issue = refresh(ui.bar, desk)
     if render_issue != "" then return render_issue end if
     sleep_ms(10)
@@ -274,14 +281,14 @@ end fn
 fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, confirm: bool) -> text
   let root = window_root(host)
   let keys: array<Widget> = []
-  let titles = ["Open session…", "Save session…", "Save workspaces…", "Quit Photon",
+  let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
     "New panel", "Close panel", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
     "Side by side", "Stage", "Return to desktop", "Tile panels"]
-  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
+  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
     "Ctrl+T", "Ctrl+W", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
     "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
-  let actions = ["load", "save", "export", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
+  let actions = ["load", "save", "export", "recovery", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
     "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
   let mut i = 0
   while i < 10
@@ -291,7 +298,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Go to"]
-  let counts = [4, 5, 11, 10]
+  let counts = [5, 5, 11, 10]
   i = 0
   let mut group = 0
   for label in menus
@@ -318,13 +325,15 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
   if initial.is_error() then return initial.unwrap_error() end if
   let ui = shell {
     host: host, bar: bar, keys: keys, actions: actions,
-    dialog: Option.None, dialog_action: "", export_data: "", command: "", origin: 0
+    dialog: Option.None, dialog_action: "", export_data: "", command: "", origin: 0, recovery: new_recovery_control()
   }
   let desk = new_session(provider, board, confirm)
   let issue = run(ui, desk, markup, input)
+  let recovery_issue = finish_recovery(ui.recovery, desk, issue == "" and desk.quit)
   let tabs_issue = close_tabs(desk)
   let closed = close_html(ui.bar.control)
   if issue != "" then return issue end if
+  if recovery_issue != "" then return recovery_issue end if
   if tabs_issue != "" then return tabs_issue end if
   if closed.is_error() then return closed.unwrap_error() end if
   return ""
