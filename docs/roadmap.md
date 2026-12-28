@@ -19,7 +19,7 @@ visiting any saved address.
 and [NIL WebView profile mount](https://github.com/exec-software/exec-nilf-webview/pull/8).
 The [Linux profile test](../tests/profiles.py) checks WebKit cookies,
 local storage, separate recovery copies and the two cleanup decisions.
-The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/docs/design/NIL-0228-linux-website-profiles.md)
+The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/design/NIL-0228-linux-website-profiles.md)
 supplies an explicit mount for websites. The toolbar and panel frames
 keep using ephemeral views.
 
@@ -27,7 +27,15 @@ keep using ephemeral views.
 The [bookmark checks](../tests/bookmarks.py) exercise local filtering,
 selection, a site changing its address during review, temporary browsing,
 relaunch and profile cleanup. The [capacity test](../tests/capacity.py)
-checks opening beside a live panel on a full desktop. Downloads remain open.
+checks opening beside a live panel on a full desktop.
+
+[Downloads](adr/0017-approved-downloads.md) use the
+[NIL host commands](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/design/NIL-0239-webview-download-approval.md)
+and the [opt-in WebView provider](https://github.com/exec-software/exec-nilf-webview/pull/9).
+The [Linux test](../tests/downloads.py) exercises the real chooser,
+original POST, cancellation, cleanup on panel close and continued use of
+the source document. Keep checking the provider and SDK together. A
+second simultaneous download needs a different panel.
 
 ## Linux development build
 
@@ -77,13 +85,13 @@ checks opening beside a live panel on a full desktop. Downloads remain open.
 1. **Linux qualification.** Repeat the suite on the released SDK and
    provider. Verify Wayland and X11, keyboard navigation, screen reader
    behavior, scaled displays, long sessions and process recovery.
-2. **Browsing policy.** Define site permissions, new windows, downloads,
+2. **Browsing policy.** Define site permissions, new windows, download resumption,
    per-site data controls and certificate reporting. Check storage and
    profile isolation over longer sessions on the release kit.
    Review the browser boundary before recommending use with sensitive data.
 3. **Anomalous host.** Supply a guest web renderer, route search and address
    entry through the UNIBAR and bind each visit to an address-scoped
-   navigation grant. Keep the shipped one-card stack. Place instances of
+   navigation grant. Obtain a host file grant for each download. Keep the shipped one-card stack. Place instances of
    `org.anomalous.photon.page` on a personal Lambda field using
    `place.org.anomalous.photon.page`. Exercise refusal, revocation and
    teardown on the target.

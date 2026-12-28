@@ -23,6 +23,7 @@ import photon.recovery
 import photon.profiles
 import photon.profile_menu
 import photon.bookmark_menu
+import photon.download_menu
 
 struct shell
   host: nil.std.ui::Window
@@ -31,6 +32,7 @@ struct shell
   actions: array<text>
   dialog: Option<Widget>
   dialog_action: text
+  download_id: text
   export_data: text
   command: text
   origin: i32
@@ -84,6 +86,12 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
   ui.dialog_action = ""
   ui.export_data = ""
   desk.dirty = true
+  if action == "download" then
+    let serial = ui.download_id
+    ui.download_id = ""
+    if event.content != "" then save_download(desk, serial, event.content) end if
+    return
+  end if
   if event.content == "" then return end if
   if action == "load" then
     open_file(desk, event.content)
@@ -120,6 +128,26 @@ end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if desk.overlay == "downloads" or command == "downloads" then
+    if starts_with(command, "download-save ") then
+      let serial = command.substr(14, command.len() - 14)
+      let name = pending_name(desk, serial)
+      if name == "" then return "" end if
+      desk.note = ""
+      desk.dirty = true
+      let dialog = choose_save_file(ui.host, "Save download", name)
+      if dialog.is_error() then
+        desk.note = "Could not open the file chooser."
+      else
+        ui.dialog = Option.Some(dialog.unwrap())
+        ui.dialog_action = "download"
+        ui.download_id = serial
+      end if
+    else
+      manage_downloads(desk, command)
+    end if
+    return ""
+  end if
   if command == "bookmark" or command == "bookmarks" or bookmark_sheet(desk) then
     return manage_bookmarks(desk, command)
   end if
@@ -296,14 +324,14 @@ end fn
 fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch_options) -> text
   let root = window_root(host)
   let keys: array<Widget> = []
-  let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Website profiles…", "Quit Photon",
+  let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Website profiles…", "Downloads", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
     "New panel", "Close panel", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
     "Side by side", "Stage", "Return to desktop", "Tile panels", "Bookmark this page…", "Show bookmarks"]
-  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Alt+P", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
+  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Alt+P", "Ctrl+J", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
     "Ctrl+T", "Ctrl+W", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
     "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T", "Ctrl+D", "Ctrl+B"]
-  let actions = ["load", "save", "export", "recovery", "profiles", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
+  let actions = ["load", "save", "export", "recovery", "profiles", "downloads", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
     "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
   let mut i = 0
   while i < 10
@@ -313,7 +341,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Bookmarks", "Go to"]
-  let counts = [6, 5, 11, 2, 10]
+  let counts = [7, 5, 11, 2, 10]
   i = 0
   let mut group = 0
   for label in menus
@@ -340,7 +368,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
   if initial.is_error() then return initial.unwrap_error() end if
   let ui = shell {
     host: host, bar: bar, keys: keys, actions: actions,
-    dialog: Option.None, dialog_action: "", export_data: "", command: "", origin: 0, recovery: new_recovery_control()
+    dialog: Option.None, dialog_action: "", download_id: "", export_data: "", command: "", origin: 0, recovery: new_recovery_control()
   }
   let desk = new_session(provider, board, options.confirm)
   let issue = run(ui, desk, markup, options)

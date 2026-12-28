@@ -9,6 +9,8 @@ import nil.std.nildata
 import nil.std.ui
 import nilwebview
 import nilwebview.browser
+import nilwebview.download
+import photon.downloads
 import anomalous.html
 import anomalous.html.profile
 import photon.address
@@ -36,6 +38,7 @@ pub struct page
   target: text
   queued: text
   engine: bool
+  accepts_files: bool
   # -1 shows Home before the first web entry, +1 after pressing Home.
   home: i32
   loading: bool
@@ -92,6 +95,7 @@ pub struct session
   confirm: bool
   identity: website_identity
   marks: bookmark_control
+  downloads: download_list
   root: Widget
   pages: array<page>
   layout: desktop
@@ -122,6 +126,7 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
     identity: website_identity {
       name: "", directory: "", names: [], startup: false, choosing: false, active: Option.None, editing: Option.None, visited: false
     },
+    downloads: new_downloads(),
     marks: bookmark_control { items: [], problem: "", picked: Option.None, from_list: false },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",
@@ -141,7 +146,7 @@ fn clean_panel(desk: session, id: i32, frame: Widget, stack: Widget, face: local
   return page {
     id: id, frame: frame, stack: stack, face: face, slot: slot,
     view: Option.None, log: new_history(), confirm: desk.confirm, uri: "", target: "",
-    queued: "", engine: false, home: 0, loading: false, committed: false,
+    queued: "", engine: false, accepts_files: false, home: 0, loading: false, committed: false,
     busy: false, problem: "", request: "", warning: ""
   }
 end fn
@@ -174,9 +179,31 @@ fn mount_panel(desk: session, id: i32) -> text
   return issue
 end fn
 
-fn release(tab: page) -> text
+# Polling the other views can also dispatch WebKit callbacks. A completed
+# file may be waiting in this queue when a panel close command arrives.
+fn drain_files(desk: session, tab: page) -> text
+  if not tab.accepts_files then return "" end if
+  let surface = tab.view.unwrap().surface
+  while true
+    let packet = poll_download(surface)
+    if packet.is_error() then return "Could not check this panel’s downloads." end if
+    if packet.unwrap() == "" then return "" end if
+    desk.dirty = true
+    if not receive_download(desk.downloads, surface.handle, packet.unwrap()) then
+      return "This panel returned an invalid download."
+    end if
+  end while
+  return ""
+end fn
+
+fn release(desk: session, tab: page) -> text
+  if tab.accepts_files then
+    let drained = drain_files(desk, tab)
+    retire_downloads(desk.downloads, tab.view.unwrap().surface.handle)
+  end if
   tab.busy = false
   tab.engine = false
+  tab.accepts_files = false
   tab.queued = ""
   tab.loading = false
   if tab.view.is_some() then
@@ -187,8 +214,8 @@ fn release(tab: page) -> text
   return ""
 end fn
 
-fn discard(tab: page) -> text
-  let issue = release(tab)
+fn discard(desk: session, tab: page) -> text
+  let issue = release(desk, tab)
   let closed = close_html(tab.face.control)
   let removed = destroy_widget(tab.frame)
   if issue != "" then return issue end if
@@ -200,7 +227,7 @@ end fn
 pub fn close_tabs(desk: session) -> text
   let mut issue = ""
   for tab in desk.pages
-    let result = discard(tab)
+    let result = discard(desk, tab)
     if result != "" then issue = result end if
   end for
   desk.pages = []
@@ -222,7 +249,7 @@ fn prune(desk: session) -> text
     if exists_in_layout(desk.layout, tab.id) then
       keep.push(tab)
     else
-      let issue = discard(tab)
+      let issue = discard(desk, tab)
       if issue != "" then return issue end if
     end if
   end for
@@ -326,11 +353,11 @@ pub fn restore(desk: session) -> text
   let mut i = 0
   for tab in desk.pages
     if i < saved.pages.len() then
-      let issue = release(tab)
+      let issue = release(desk, tab)
       if issue != "" then return issue end if
       next.pages.push(clean_panel(desk, saved.pages[i].id, tab.frame, tab.stack, tab.face, tab.slot))
     else
-      let issue = discard(tab)
+      let issue = discard(desk, tab)
       if issue != "" then return issue end if
     end if
     i = i + 1
@@ -397,9 +424,9 @@ fn present_session(desk: session, pages: array<saved_page>) -> text
   return ""
 end fn
 
-fn failed(tab: page, message: text) -> text
+fn failed(desk: session, tab: page, message: text) -> text
   tab.problem = message
-  return release(tab)
+  return release(desk, tab)
 end fn
 
 pub fn address_of(tab: page) -> text
@@ -422,9 +449,9 @@ pub fn has_forward(tab: page) -> bool
   return browser_can_forward(tab.view.unwrap().surface).unwrap_or(false)
 end fn
 
-fn start_load(tab: page) -> text
+fn start_load(desk: session, tab: page) -> text
   let result = load_web(tab.view.unwrap(), address_of(tab))
-  if result.is_error() then return failed(tab, result.unwrap_error()) end if
+  if result.is_error() then return failed(desk, tab, result.unwrap_error()) end if
   return ""
 end fn
 
@@ -435,7 +462,7 @@ fn display(desk: session, tab: page) -> text
   tab.request = ""
   tab.warning = ""
   if address_of(tab) == "" or tab.busy then
-    let issue = release(tab)
+    let issue = release(desk, tab)
     if issue != "" then return issue end if
   end if
   if address_of(tab) == "" then
@@ -448,11 +475,11 @@ fn display(desk: session, tab: page) -> text
     desk.identity.visited = true
     let mounted = if desk.identity.directory == "" then mount_html(desk.provider, tab.slot)
       else mount_profile_html(desk.provider, tab.slot, desk.identity.directory + "/site") end if
-    if mounted.is_error() then return failed(tab, mounted.unwrap_error()) end if
+    if mounted.is_error() then return failed(desk, tab, mounted.unwrap_error()) end if
     tab.view = Option.Some(mounted.unwrap())
     return ""
   end if
-  return start_load(tab)
+  return start_load(desk, tab)
 end fn
 
 fn navigate_to(desk: session, tab: page, address: text) -> text
@@ -640,7 +667,7 @@ pub fn dispatch(desk: session, command: text) -> text
   else if command == "reload" then
     return display(desk, tab)
   else if command == "stop" and tab.busy then
-    return failed(tab, "Loading stopped.")
+    return failed(desk, tab, "Loading stopped.")
   else if command == "dismiss" then
     tab.request = ""
     tab.warning = ""
@@ -676,7 +703,7 @@ fn pump_content(desk: session, tab: page) -> text
   let result = poll_html(view)
   if result.is_error() then
     desk.dirty = true
-    return failed(tab, result.unwrap_error())
+    return failed(desk, tab, result.unwrap_error())
   end if
   let notice = result.unwrap()
   if notice.is_none() then return "" end if
@@ -687,12 +714,15 @@ fn pump_content(desk: session, tab: page) -> text
       desk.dirty = true
       if not tab.confirm then
         let enabled = enable_browser(view.surface)
-        if enabled.is_error() then return failed(tab, enabled.unwrap_error()) end if
+        if enabled.is_error() then return failed(desk, tab, enabled.unwrap_error()) end if
         tab.engine = true
+        tab.accepts_files = enable_downloads(view.surface).is_ok()
+        desk.downloads.unavailable = not tab.accepts_files
+        if not tab.accepts_files then tab.warning = "Downloads are unavailable on this WebView." end if
       end if
       let shown = show_html(view)
-      if shown.is_error() then return failed(tab, shown.unwrap_error()) end if
-      return start_load(tab)
+      if shown.is_error() then return failed(desk, tab, shown.unwrap_error()) end if
+      return start_load(desk, tab)
     nilwebview::EventKind.NavigationCompleted ->
       if tab.engine and tab.target != "" then
         tab.uri = browser_uri(view.surface).unwrap_or(tab.target)
@@ -713,7 +743,13 @@ fn pump_content(desk: session, tab: page) -> text
       if not tab.confirm then
         tab.busy = false
         tab.loading = false
-        if view.terminal then return failed(tab, "Connection timed out.") end if
+        if view.terminal then return failed(desk, tab, "Connection timed out.") end if
+        # An explicit operation can become a transfer. The independent
+        # browser stream settles the original document or reports failure.
+        match event.failure_kind
+          FailureKind.Cancelled -> return ""
+          _ -> tab.busy = false
+        end match
         if tab.committed then return "" end if
         tab.problem = "The page could not load. Check the address and your connection."
         return ""
@@ -727,16 +763,16 @@ fn pump_content(desk: session, tab: page) -> text
           return ""
         _ -> tab.busy = false
       end match
-      return failed(tab, "The page could not load. Check the address and your connection.")
+      return failed(desk, tab, "The page could not load. Check the address and your connection.")
     nilwebview::EventKind.CloseRequested ->
       desk.dirty = true
-      return failed(tab, "The page closed.")
+      return failed(desk, tab, "The page closed.")
     nilwebview::EventKind.InitializationFailed ->
       desk.dirty = true
-      return failed(tab, "The web view could not start.")
+      return failed(desk, tab, "The web view could not start.")
     nilwebview::EventKind.ProviderFailed ->
       desk.dirty = true
-      return failed(tab, "The web process stopped. Reload to start a new one.")
+      return failed(desk, tab, "The web process stopped. Reload to start a new one.")
     _ -> return ""
   end match
   desk.dirty = true
@@ -763,7 +799,7 @@ fn engine_action(desk: session, tab: page, action: text) -> text
       let stopped = browser_stop(tab.view.unwrap().surface)
       if stopped.is_error() then tab.warning = stopped.unwrap_error() end if
     end if
-    if tab.busy then return failed(tab, "Loading stopped.") end if
+    if tab.busy then return failed(desk, tab, "Loading stopped.") end if
     return ""
   end if
   if tab.problem != "" and tab.target != "" then
@@ -782,7 +818,7 @@ fn engine_action(desk: session, tab: page, action: text) -> text
   let surface = tab.view.unwrap().surface
   if action == "back" then
     let prior = browser_can_back(surface)
-    if prior.is_error() then return failed(tab, prior.unwrap_error()) end if
+    if prior.is_error() then return failed(desk, tab, prior.unwrap_error()) end if
     if not prior.unwrap() then
       tab.home = -1
       desk.focus = true
@@ -812,10 +848,12 @@ pub fn poll_page(desk: session, tab: page) -> text
     let answer = poll_browser_event(surface)
     if answer.is_error() then
       desk.dirty = true
-      return failed(tab, answer.unwrap_error())
+      return failed(desk, tab, answer.unwrap_error())
     end if
     let pending = answer.unwrap()
     if pending.is_none() then
+      let problem = drain_files(desk, tab)
+      if problem != "" then return failed(desk, tab, problem) end if
       if tab.queued != "" and not tab.loading and tab.view.unwrap().pending == 0 then
         let destination = tab.queued
         tab.queued = ""
@@ -827,7 +865,7 @@ pub fn poll_page(desk: session, tab: page) -> text
     end if
     let change = pending.unwrap()
     desk.dirty = true
-    if change.uri.len() > 32768 then return failed(tab, "The page address is too long to display.") end if
+    if change.uri.len() > 32768 then return failed(desk, tab, "The page address is too long to display.") end if
     match change.kind
       BrowserEventKind.Started ->
         tab.committed = false
@@ -846,7 +884,12 @@ pub fn poll_page(desk: session, tab: page) -> text
         tab.target = ""
         tab.loading = false
         tab.busy = false
-        tab.uri = change.uri
+        # Attachment policy interrupts before a document commits. WebKit
+        # reports the retained page, or its initial blank document on a
+        # first visit. Neither the attachment nor about:blank is a visit.
+        tab.uri = if change.uri == "about:blank" then "" else change.uri end if
+        tab.committed = tab.uri != ""
+        tab.problem = ""
       BrowserEventKind.Failed ->
         tab.busy = false
         tab.loading = false

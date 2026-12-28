@@ -10,7 +10,7 @@ build_photon() {
   local module
   for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
       "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix" \
-      "$NILWEBVIEW_SRC/nilwebview/profile.matrix"; do
+      "$NILWEBVIEW_SRC/nilwebview/profile.matrix" "$NILWEBVIEW_SRC/nilwebview/download.matrix"; do
     [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
   done
   mkdir -p "$out"
@@ -59,7 +59,7 @@ check_photon() {
   build_photon test
   local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition recovery profiles bookmarks; do
+  for suite in model application workspaces archive composition recovery profiles bookmarks downloads; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
     "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \

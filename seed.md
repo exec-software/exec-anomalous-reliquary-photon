@@ -29,6 +29,12 @@ Keep these boundaries intact when changing navigation.
 
 - A committed page can still have a pending Dimension operation. Stop and
   drain it before loading a new typed address. Remounting loses history.
+- WebKit can turn a navigation into an attachment. An explicit operation
+  reports cancellation while the browser stream finishes on the retained
+  page. A download link can have no matching operation. Test both and
+  verify the DOM still responds without replaying a request. Drain transfer
+  events before closing a view. Another panel can pump WebKit and finish
+  publishing an approved file before its source gets polled again.
 - Back can restore a stopped document with a commit followed by a cancelled
   load. Probe a real interaction before deciding that the page is unusable.
 - The embedded provider can report a requested URL and a cancelled operation

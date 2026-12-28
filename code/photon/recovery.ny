@@ -47,6 +47,14 @@ pub fn recovery_path(path: text) -> bool
   return name == "session.photon" or name == "settings.bin" or name == "settings.lock"
 end fn
 
+pub fn recovery_directory_path(path: text) -> bool
+  let dir = state_directory()
+  if dir == "" then return false end if
+  let full = normalize(absolute(path))
+  let base = normalize(dir)
+  return full == base or starts_with(full, base + "/")
+end fn
+
 fn read_copy(path: text) -> text
   if not is_private_regular_file(path).unwrap_or(false) then return "" end if
   let data = read_regular_bytes(path, max_bytes)

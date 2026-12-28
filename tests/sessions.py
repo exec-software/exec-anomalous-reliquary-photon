@@ -24,8 +24,13 @@ PAGES.update({
         <script>
         let count = 0;
         document.querySelector('button').onclick = () => fetch('/click/' + (++count));
+        // WebKit can repeat the hidden notification during teardown.
+        // Report actual transitions, including any unexpected reappearance.
+        let hidden = document.hidden;
         document.addEventListener('visibilitychange', () => {
-            if (count) fetch(document.hidden ? '/review' : '/resumed');
+            if (hidden === document.hidden) return;
+            hidden = document.hidden;
+            if (count) fetch(hidden ? '/review' : '/resumed');
         });
         </script>""",
 })
