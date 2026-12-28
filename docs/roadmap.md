@@ -37,6 +37,10 @@ original POST, cancellation, cleanup on panel close and continued use of
 the source document. Keep checking the provider and SDK together. A
 second simultaneous download needs a different panel.
 
+The [Debian desktop package](adr/0018-debian-desktop.md) is in development.
+Check application menu launches and per-user updates on a disposable
+installation before switching the everyday browser.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
