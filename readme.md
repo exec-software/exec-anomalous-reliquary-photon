@@ -43,6 +43,7 @@ session. No SDK is needed to run a packaged copy.
 | Save all workspaces or open a session | Ctrl+S or Ctrl+O |
 | Save selected workspaces | Ctrl+Alt+S |
 | Manage session recovery | Ctrl+Alt+R |
+| Choose or manage a website profile | Ctrl+Alt+P |
 | Quit | Ctrl+Q |
 
 Drag a panel’s title bar to move it, or its lower corners to resize it.
@@ -107,18 +108,39 @@ select all workspaces, choose **Replace session…** and confirm. That closes
 the current pages and restores the complete file, including its theme.
 
 The file contains no cookies, history, form contents, scroll positions or grants.
-All workspaces share the running process’s temporary WebKit session.
+All workspaces in one window share its website profile.
 
 In normal mode WebKit handles links, redirects and forms. Start with
 `./photon --confirm` to review requested addresses. Approval in that mode
 starts a fresh visit and cannot carry a form body.
 
+## Website profiles
+
+For everyday browsing, press **Ctrl+Alt+P** on the first start page.
+Choose **New profile**, enter a name and select **Create and use**.
+WebKit keeps that profile’s persistent cookies and site storage on this
+computer. Sites decide when a sign-in expires. Session-only cookies still
+expire when you quit.
+
+![Photon offering Personal, Work and Temporary on a new launch](docs/website-profiles.png)
+
+Launch Photon again to choose a profile. You can use different profiles
+in separate windows. Only one running copy can use a given profile at a
+time. **Temporary** forgets website data when the window closes. Choose
+**Manage…** beside an inactive profile to clear website data or remove
+the profile. Check the profile name before confirming.
+
+Use `./photon --profile "Work"` to open an existing profile directly.
+An address launch without a profile uses temporary site data. See the
+[Linux guide](docs/linux-package.md#website-profiles) for storage locations,
+privacy and launch options.
+
 ## Session recovery
 
 Start Photon without an address and press **Ctrl+Alt+R**. Choose **Turn on**
 to keep one local copy of your workspaces as you browse. Recovery starts
-off. The copy includes page addresses in plain text. It does not keep
-you signed in.
+off for each profile. The copy includes page addresses in plain text.
+Sign-in cookies stay in the website profile, separate from recovery.
 
 On the next normal launch, review the layout and addresses before choosing
 **Continue session**. Photon waits for your approval before contacting any
@@ -138,7 +160,7 @@ The Git checkout includes the tool and its project driver. Use x86-64
 Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
 CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
 have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
@@ -155,7 +177,7 @@ sh setup.sh --name photon
 
 `sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
 initializes its 21 source repositories at their recorded commits and
-checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/nilf.units.json).
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/90ecc754f80c968d79467a7621bfd86791c39acc/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
 flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. The first run with an
 older managed SDK moves the existing publication into this layout.
@@ -167,16 +189,14 @@ with Dimension and compile the native and VM targets with NIL. After setup,
 building needs no Git network access. `./photon build` runs the same Djinn
 build. Launching from source reuses a matching build.
 
-This build needs Dimension’s `move_desk`. If you already have the older
-SDK checkout, move `.execute/djinn-void/deps/dimension` aside and run
-`./photon deps` to fetch the pinned revision. Preserve any local edits.
-When upgrading from the earlier browser preview, also
-move the old `web`, `webview` and `provider` directories out of
-`.execute/djinn-void/deps/` before running `./photon deps`. A flat SDK
-installed directly in the real `.execute/djinn-runtime/nil-sdk` directory
-still works. If you linked that directory manually, move the link aside
-and export the absolute path of its target as `NIL_SDK`. Djinn rejects
-directory links in the source tree.
+This build needs a matching NIL compiler and runtime, WebView provider,
+Matrix profile book and Dimension’s `anomalous.html.profile`. To upgrade
+from the previous preview, preserve any local edits and move the older
+`nilf`, `dimension`, `webview` and `provider` checkouts, if present, out of
+`.execute/djinn-void/deps/`. Run `./photon sdk` and `./photon deps` again.
+If you supply a compatible flat SDK yourself, keep it in the real
+`.execute/djinn-runtime/nil-sdk` directory or set `NIL_SDK` to its absolute
+path. Djinn rejects a manual link at the runtime root.
 
 ```sh
 ./photon vm https://example.org/
@@ -220,11 +240,12 @@ execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
-For release checks, test recovery after a forced exit, panel cycling, tab
+For release checks, test website profiles, recovery after a forced exit, panel cycling, tab
 order, whole-session replacement, selective import and full live panel
 capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/profiles.py
 python3 -B tests/recovery.py
 python3 -B tests/navigation.py
 python3 -B tests/sessions.py
@@ -241,7 +262,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) ·
 [Selective saving](docs/adr/0012-save-workspaces.md) ·
 [Workspace navigation](docs/adr/0013-workspace-navigation.md) ·
-[Session recovery](docs/adr/0014-session-recovery.md) · [Contributing](seed.md)
+[Session recovery](docs/adr/0014-session-recovery.md) ·
+[Website profiles](docs/adr/0015-website-profiles.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

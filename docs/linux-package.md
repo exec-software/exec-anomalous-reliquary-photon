@@ -38,6 +38,7 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
   closing all open pages and restoring the entire file and its theme.
   Cookies, form data and history stay out of the file.
 - **Ctrl+Alt+R** manages [session recovery](#session-recovery).
+- **Ctrl+Alt+P** opens [website profiles](#website-profiles).
 - **Ctrl+R** reloads the page. **Ctrl+H** goes Home. **Ctrl+Q** quits.
 
 Try the included `Optics.photon` with **Ctrl+O**. It opens a Wikipedia
@@ -48,13 +49,62 @@ Pass one address on the command line, for example `./photon https://example.org/
 The optional `--confirm` mode asks before opening a link or redirected address
 as a fresh visit. Use normal mode for sites that submit forms.
 
-Up to twelve panels across ten workspaces share one temporary WebKit
-session. A workspace does not isolate logins. Use this development build
-for testing.
+Up to twelve panels across ten workspaces share one WebKit session.
+Use this development build for testing.
+
+## Website profiles
+
+Photon starts with temporary website data on a fresh installation.
+Before visiting a site, click **Temporary** in the bottom strip or press
+**Ctrl+Alt+P**. Choose **New profile**, give it a name such as **Personal**
+or **Work** and select **Create and use**. Each site decides whether
+its sign-in lasts across launches. WebKit keeps persistent cookies,
+local site storage and cached data. Session-only cookies expire on exit.
+
+Once you have a saved profile, a normal launch asks which one to use.
+**Ctrl+N** creates a profile while the picker is open. Pick **Temporary**
+or press **Escape** to use temporary website data. This choice still
+honors any session recovery setting you made in temporary mode.
+
+All panels and workspaces in a window use the same profile. After visiting
+a site, launch Photon again to switch. You can open different profiles
+at the same time. Close one before opening it in another window. The
+active name is always available in the bottom strip.
+
+| Launch | Website data | Recovery |
+| --- | --- | --- |
+| `./photon` | Choose a profile if one exists | Review that profile’s saved session if enabled |
+| `./photon --profile "Work"` | Use an existing named profile | Review its saved session if enabled |
+| `./photon --temporary` | Temporary | Skip recovery for this launch |
+| `./photon https://example.org/` | Temporary | Skip recovery |
+| `./photon --profile "Work" https://example.org/` | Work | Skip recovery |
+
+A search or `--confirm` also skips recovery. Include `--profile NAME` to
+use saved site data on those launches. Invalid or busy names stop the
+launch before any site opens.
+
+To remove a profile’s cookies, local storage and cache, close its window,
+launch Photon again and choose **Manage…** beside that name.
+Check the name and choose **Clear site data**. This may sign you out and remove offline work.
+Your other profiles, session recovery copy and manually saved files stay
+in place. Clearing local data does not delete an account on a website.
+
+To delete the profile as well, choose **Manage…** and then **Remove profile…**.
+Read the separate confirmation before proceeding. Removal also deletes
+that profile’s session recovery copy. Save any workspaces you need first.
+
+Photon keeps each profile in `$XDG_DATA_HOME/org.anomalous.photon/profiles/NAME`.
+If the data directory is unset or relative, it uses
+`$HOME/.local/share/org.anomalous.photon/profiles/NAME`. The `site` directory
+contains WebKit data. Treat it as sensitive. Photon does not encrypt
+it or require a password to open a profile. Other people who can use your
+Linux account can also use your profiles. Removing the extracted app
+directory leaves local profiles in place.
 
 ## Session recovery
 
-Start Photon with no arguments. Press **Ctrl+Alt+R**, click **Recovery off**
+Start Photon with no arguments and choose a profile if prompted.
+Press **Ctrl+Alt+R**, click **Recovery off**
 or choose **Session → Session recovery…**. Review what Photon will keep
 and choose **Turn on**. Recovery starts off.
 
@@ -75,15 +125,16 @@ To remove the copy, press **Ctrl+Alt+R** and choose **Turn off and clear**.
 Your open pages and manually saved files stay intact. Photon keeps the
 preference and lock files, `settings.bin` and `settings.lock`.
 
-Photon stores `session.photon` with those files in `$XDG_STATE_HOME/photon`
-or, by default, `$HOME/.local/state/photon`. Removing the extracted app
-directory leaves this data in place.
+Photon stores `session.photon` with those files in the named profile’s
+`recovery` subdirectory. Temporary browsing keeps its own recovery files
+in `$XDG_STATE_HOME/photon` or, by default, `$HOME/.local/state/photon`.
+Removing the extracted app directory leaves this data in place.
 
 If recovery is unavailable, close all Photon windows and try again.
 An interrupted change to the setting can leave a copy containing addresses.
 Photon leaves damaged or unexpected files alone. To reset recovery, close
-all Photon windows and move the entire `photon` state directory to a
-private location. You can inspect a saved `session.photon` with **Ctrl+O**
+all Photon windows and move only the affected recovery directory above
+to a private location. You can inspect a saved `session.photon` with **Ctrl+O**
 before deciding whether to keep it. Remove the moved copy when you no
 longer need it.
 
