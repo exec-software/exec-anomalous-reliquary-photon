@@ -181,7 +181,14 @@ body.loading #result>svg { animation: spin 2.5s linear infinite }
 label.sheet { cursor:pointer }
 .sheet:first-child { padding-top:0 }
 .sheet input { flex:none; width:17px; height:17px; accent-color:var(--accent); margin:4px 0 0 }
+.sheet input:focus-visible { outline:1px dashed var(--accent); outline-offset:4px }
 .sheet .scheme { width:152px; flex:none }
+#overlay .unavailable { color:var(--accent) }
+label.sheet:has(input:disabled) { cursor:default }
+.sheet .current { color:var(--accent); font:12px system-ui,sans-serif; margin-left:12px }
+.sheet:has(input:checked) .scheme { border-color:var(--accent) }
+.sheet:has(input:checked) .top { border-color:var(--accent) }
+.sheet:has(input:checked) .top::before { background:color-mix(in srgb,var(--accent) 24%,var(--field)) }
 .sheet:has(input:not(:checked)) .scheme { opacity:.45 }
 .sheet section { flex:1; min-width:0; overflow-wrap:anywhere }
 .sheet strong { color:var(--display); font-size:17px; font-weight:500 }
@@ -460,25 +467,36 @@ function scheme(parent, desk) {
 function count(n, name) { return n + ' ' + name + (n===1 ? '' : 's') }
 function review(state, head, list, actions) {
   const all = state.preview.desks, replace = state.overlay==='replace';
-  add(head,'h2',replace ? 'Replace the current session?' : 'Open saved workspaces');
-  add(head,'p',replace
-    ? 'This closes all current workspaces and visits every saved address below. Unsaved changes will be lost.'
-    : 'Choose workspaces to add alongside your open pages. Photon will visit the selected addresses when you add them.');
+  const saving = state.overlay==='export';
+  if (saving) {
+    add(head,'h2','Save workspaces');
+    add(head,'p','Only checked workspaces will be saved. Their addresses are stored as plain text and may contain private information.');
+  } else {
+    add(head,'h2',replace ? 'Replace the current session?' : 'Open saved workspaces');
+    add(head,'p',replace
+      ? 'This closes all current workspaces and visits every saved address below. Unsaved changes will be lost.'
+      : 'Choose workspaces to add alongside your open pages. Photon will visit the selected addresses when you add them.');
+  }
   const choices = [];
   for (const desk of all) {
     const row = add(list,replace?'div':'label','','sheet');
     if (!replace) {
       const check = add(row,'input');
       check.type = 'checkbox';
-      check.checked = true;
-      check.setAttribute('aria-label',desk.title);
+      check.disabled = saving && desk.panels.some(page => page.url===null);
+      check.checked = !check.disabled && (!saving || desk.id===state.preview.active);
+      check.setAttribute('aria-label',desk.title + ' · ' + count(desk.panels.length,'panel'));
       choices.push(check);
     }
     scheme(row,desk);
     const details = add(row,'section');
     add(details,'strong',desk.title);
+    if (saving && desk.id===state.preview.active) add(details,'span','Current workspace','current');
     if (!desk.panels.length) add(details,'p','Empty workspace');
-    for (const page of desk.panels) add(details,'div',page.url || 'Start page','url');
+    for (const page of desk.panels) {
+      if (page.url===null) add(details,'p','This workspace contains an address that cannot be saved.','unavailable');
+      else add(details,'div',page.url || 'Start page','url');
+    }
   }
   if (replace) {
     key(actions,'Back to selection','review').focus();
@@ -489,17 +507,23 @@ function review(state, head, list, actions) {
   }
   const status = add(actions,'span','','info');
   status.setAttribute('role','status');
-  const whole = key(actions,'Replace session…','replace');
-  key(actions,'Cancel','cancel');
-  const append = key(actions,'Add to session',() => send('add ' + choices.map(c => c.checked?'1':'0').join('')),'primary');
+  const whole = saving ? null : key(actions,'Replace session…','replace');
+  const cancel = key(actions,'Cancel','cancel');
+  const submit = key(actions,saving ? 'Save selected…' : 'Add to session',() => {
+    const selection = choices.map(c => c.checked?'1':'0').join('');
+    // Resizing advances the host epoch but keeps this review and its choices.
+    if (submit.isConnected) send((saving ? 'write ' : 'add ') + selection);
+  },'primary');
   function update() {
     const take = all.filter((d,i) => choices[i].checked);
     const pages = take.reduce((n,d) => n+d.panels.length,0);
     const available = 12 - state.tabs.reduce((n,t) => n+t[2],0);
-    const full = take.length+state.tabs.length>10 || pages>available;
-    whole.disabled = take.length!==all.length;
-    whole.title = whole.disabled?'Select every workspace to replace the current session.':'Replace all open workspaces with this file.';
-    append.disabled = !take.length || full;
+    const full = !saving && (take.length+state.tabs.length>10 || pages>available);
+    if (whole) {
+      whole.disabled = take.length!==all.length;
+      whole.title = whole.disabled?'Select every workspace to replace the current session.':'Replace all open workspaces with this file.';
+    }
+    submit.disabled = !take.length || full;
     status.classList.toggle('alert',full);
     status.textContent = full
       ? 'Room for ' + count(10-state.tabs.length,'workspace') + ' and ' + count(available,'panel') + '. Choose fewer or replace all.'
@@ -507,7 +531,7 @@ function review(state, head, list, actions) {
   }
   for (const check of choices) check.onchange = update;
   update();
-  choices[0].focus();
+  (choices.find(c => c.checked) || choices.find(c => !c.disabled) || cancel).focus();
 }
 function overlay(state) {
   const area = el('overlay'), browse = state.overlay==='overview';
@@ -567,7 +591,8 @@ function overview(state, head, list, actions) {
   const close = key(actions,'Close workspace','confirm-close');
   add(actions,'span','','info');
   key(actions,'Open session…','load');
-  key(actions,'Save session…','save').title = 'Saves page addresses and layout as plain text. Links may contain private information.';
+  key(actions,'Save workspaces…','export').title = 'Choose workspaces to save (Ctrl+Alt+S)';
+  key(actions,'Save session…','save').title = 'Save all workspaces and addresses as plain text (Ctrl+S)';
 
   let matches = [], highlighted, last = '';
   function highlight(match, scroll=false) {

@@ -231,12 +231,45 @@ pub fn arrange(desk: session, command: text) -> text
   return ""
 end fn
 
-pub fn snapshot(desk: session) -> Result<text, text>
+# The layout here is live. Callers that retain it must detach it first.
+pub fn live_session(desk: session) -> saved_session
   let pages: array<saved_page> = []
   for tab in desk.pages
     pages.push(saved_page { id: tab.id, url: address_of(tab) })
   end for
-  return encode_session(saved_session { layout: desk.layout, pages: pages, light: desk.light })
+  return saved_session { layout: desk.layout, pages: pages, light: desk.light }
+end fn
+
+pub fn snapshot(desk: session) -> Result<text, text>
+  return encode_session(live_session(desk))
+end fn
+
+# Detach the review while WebKit keeps polling. Validate only the selected
+# file so an unsupported address on another desk cannot block saving.
+fn review_workspaces(desk: session) -> text
+  let mut all = ""
+  for space in desk.layout.spaces
+    all = all + "1"
+  end for
+  let frozen = select_workspaces(live_session(desk), all)
+  if frozen.is_error() then
+    desk.note = frozen.unwrap_error()
+    return ""
+  end if
+  desk.preview = Option.Some(frozen.unwrap())
+  desk.overlay = "export"
+  desk.focus = true
+  invalidate(desk)
+  return ""
+end fn
+
+pub fn selected_snapshot(desk: session, selection: text) -> Result<text, text>
+  if desk.overlay != "export" or desk.preview.is_none() then
+    return Result.Error("Choose workspaces to save first.")
+  end if
+  let result = select_workspaces(desk.preview.unwrap(), selection)
+  if result.is_error() then return Result.Error(result.unwrap_error()) end if
+  return encode_session(result.unwrap())
 end fn
 
 pub fn restore(desk: session) -> text
@@ -411,6 +444,7 @@ pub fn dispatch(desk: session, command: text) -> text
     desk.quit = true
     return ""
   end if
+  if desk.overlay == "export" and command != "cancel" and command != "escape" then return "" end if
   if starts_with(command, "preview ") then
     let pending = preview_move(desk.layout, command)
     if pending.is_some() then desk.drag = pending end if
@@ -461,6 +495,7 @@ pub fn dispatch(desk: session, command: text) -> text
   # A global panel shortcut must never close or navigate a hidden page.
   if desk.overlay == "confirm-close" and command != "desk-close" then return "" end if
   if command == "desk-close" and desk.overlay != "confirm-close" then return "" end if
+  if command == "export" then return review_workspaces(desk) end if
   if desk.overlay == "overview" and (command == "close" or command == "reload" or command == "home"
     or command == "back" or command == "forward") then
     return ""
