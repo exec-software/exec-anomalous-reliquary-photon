@@ -9,6 +9,9 @@ import nil.std.io
 import photon.downloads
 import photon.address
 
+# Empty userinfo is forbidden even when no username is present.
+const userinfo_separator: text = "@"
+
 fn check(ok: bool, why: text)
   if not ok then panic(why) end if
 end fn
@@ -24,7 +27,7 @@ end fn
 
 fn main() -> i32
   check(display_source("http://intranet_lab./20%") and not display_source("file:///etc")
-    and not display_source("https:///data") and not display_source("https://" + "@" + "example.org/"),
+    and not display_source("https:///data") and not display_source("https://" + userinfo_separator + "example.org/"),
     "display-only URL rules")
   let list = new_downloads()
   for bad in ["", "{}", "null", packet(0, "requested"), packet(1, "completed"), packet(1, "other"),
