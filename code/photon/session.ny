@@ -10,6 +10,7 @@ import nil.std.ui
 import nilwebview
 import nilwebview.browser
 import anomalous.html
+import anomalous.html.profile
 import photon.address
 import photon.history
 import photon.workspaces
@@ -62,9 +63,22 @@ pub fn new_local(provider: text, area: Widget) -> Result<local_view, text>
   })
 end fn
 
+# This belongs to the running window. An imported session can replace
+# every panel but cannot select or change the window's website profile.
+pub struct website_identity
+  name: text
+  directory: text
+  names: array<text>
+  startup: bool
+  choosing: bool
+  clearing: text
+  visited: bool
+end struct
+
 pub struct session
   provider: text
   confirm: bool
+  identity: website_identity
   root: Widget
   pages: array<page>
   layout: desktop
@@ -92,6 +106,9 @@ end struct
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
+    identity: website_identity {
+      name: "", directory: "", names: [], startup: false, choosing: false, clearing: "", visited: false
+    },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",
     preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,
@@ -414,7 +431,9 @@ fn display(desk: session, tab: page) -> text
   tab.busy = true
   tab.committed = false
   if tab.view.is_none() then
-    let mounted = mount_html(desk.provider, tab.slot)
+    desk.identity.visited = true
+    let mounted = if desk.identity.directory == "" then mount_html(desk.provider, tab.slot)
+      else mount_profile_html(desk.provider, tab.slot, desk.identity.directory + "/site") end if
     if mounted.is_error() then return failed(tab, mounted.unwrap_error()) end if
     tab.view = Option.Some(mounted.unwrap())
     return ""

@@ -90,9 +90,19 @@ fn bar_state(desk: session) -> text
   let mut out = common(desk, 0) + ",\"tabs\":" + tabs + "],\"desk\":" + q(d.strip.active)
     + ",\"panels\":" + summary(desk, current_space(d)) + ",\"overlay\":" + q(desk.overlay)
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
+    + ",\"profile\":" + q(desk.identity.name)
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
     + ",\"note\":" + q(desk.note)
   let active = find_page(desk, front(d))
+  if desk.overlay == "profiles" or desk.overlay == "create-profile" or desk.overlay == "clear-profile" then
+    let mut names = "["
+    for name in desk.identity.names
+      if names != "[" then names = names + "," end if
+      names = names + q(name)
+    end for
+    out = out + ",\"profiles\":" + names + "],\"choosing\":" + flag(desk.identity.choosing)
+      + ",\"startup\":" + flag(desk.identity.startup) + ",\"clearing\":" + q(desk.identity.clearing)
+  end if
   if active.is_some() then
     let tab = active.unwrap()
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))

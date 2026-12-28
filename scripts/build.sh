@@ -9,14 +9,15 @@ build_photon() {
   require_sdk
   local module
   for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
-      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix"; do
+      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix" \
+      "$NILWEBVIEW_SRC/nilwebview/profile.matrix"; do
     [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
   done
   mkdir -p "$out"
   local stage
   build_inputs
   stage=$(mktemp -d "$void/.imports.XXXXXXXX")
-  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application anomalous.desk anomalous.settings; then
+  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html.profile anomalous.application anomalous.desk anomalous.settings; then
     rm -rf -- "$stage"
     fail "Dimension could not stage the browser imports."
   fi
@@ -44,12 +45,12 @@ build_photon() {
 # Each execution route starts without a recovery store. Never touch a
 # developer's normal profile, even if a test stops partway through.
 run_check() (
-  if [[ $suite = recovery ]]; then
+  if [[ $suite = recovery || $suite = profiles ]]; then
     local profile
     profile=$(mktemp -d "$void/.profile.XXXXXXXX")
     trap 'rm -rf -- "$profile"' EXIT
-    export HOME=$profile XDG_STATE_HOME=$profile/state
-    mkdir -m 700 "$XDG_STATE_HOME"
+    export HOME=$profile XDG_STATE_HOME=$profile/state XDG_DATA_HOME=$profile/data
+    mkdir -m 700 "$XDG_STATE_HOME" "$XDG_DATA_HOME"
   fi
   "$@"
 )
@@ -58,7 +59,7 @@ check_photon() {
   build_photon test
   local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition recovery; do
+  for suite in model application workspaces archive composition recovery profiles; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
     "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
