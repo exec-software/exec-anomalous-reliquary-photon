@@ -8,6 +8,14 @@ Start with [the Linux host](docs/adr/0006-linux-browser.md),
 [docs/agents.md](docs/agents.md). Audit with `djinn.photon.nildata`.
 The starter also carries a manifest for its bundled tools.
 
+[Djinn owns the build](docs/adr/0011-djinn-project-build.md). Run
+`.execute/djinn.an check`, `build` and `test` separately. Change the
+project recipes when Photon needs different compiler arguments. Keep
+the shipped Djinn bundle and its providers at the same upstream revision.
+A directory link at the runtime root breaks the source check. Run
+`./photon sdk` to move an old managed publication inside `nil-sdk/`.
+Use `NIL_SDK` for an external installation.
+
 For toolchain changes, start with [NIL source units](docs/adr/0010-nil-source-units.md).
 An empty source directory can be an uninitialized submodule. Use the
 parent’s recorded commits. Building from the latest branch of each unit

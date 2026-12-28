@@ -13,6 +13,30 @@ object
     item is "logs"
   end array
   build is an object
+    driver is "project"
+    licenseFile is "license"
+    versionFile is "version"
+    command is an array
+      item is "./scripts/build.sh"
+      item is "build"
+    end array
+    test is an array
+      item is "./scripts/build.sh"
+      item is "test"
+    end array
+    packageFiles is an array
+      item is "code"
+      item is "docs"
+      item is "examples"
+      item is "scripts"
+      item is "tests"
+      item is "photon"
+      item is "nil.project.nildata"
+      item is "contributors.md"
+      item is "notice.md"
+      item is "readme.md"
+      item is "seed.md"
+    end array
     output is "djinn-void"
     install is "djinn-runtime"
     inSourceDebug is "code"

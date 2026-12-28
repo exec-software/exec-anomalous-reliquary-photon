@@ -30,12 +30,46 @@ checkout() {
   pending=
 }
 
+valid_sdk() {
+  [ -x "$1/nilbuild" ] && [ -x "$1/nilinterpreter" ] && [ -d "$1/nilstd" ] &&
+    jq -e --arg revision "$revision" '.source.revision == $revision and
+      .source.worktree_dirty == false and .build.llvm == "ON"' "$1/manifest.json" >/dev/null
+}
+
 if [ "${1:-deps}" = sdk ]; then
   # The parent revision owns the exact unit list. Keep the SDK separate
   # from Web and WebView so a supplied flat SDK needs no source checkout.
   revision=76668871ca2a4da85434397f6640cb777ea52cdb
-  sdk=$PWD/.execute/djinn-runtime/nil-sdk
-  store=${sdk%/*}/.nil-sdk.store
+  runtime=$PWD/.execute/djinn-runtime
+  home=$runtime/nil-sdk
+  sdk=$home/bin
+  store=$home/.nil-sdk.store
+  # Djinn scans links at the runtime root. Move only our previous managed
+  # publication, keeping the link and its sibling store together.
+  if [ -L "$home" ]; then
+    link=$(readlink "$home")
+    if ! printf '%s\n' "$link" | grep -Eq '^\.nil-sdk\.store/versions/[0-9a-f]{64}$' ||
+       [ "$(readlink -f "$home")" != "$runtime/$link" ] ||
+       ! valid_sdk "$home"; then
+      echo "Unmanaged SDK link at $home. Move it aside and use NIL_SDK for an external SDK." >&2
+      exit 1
+    fi
+    upgrade=$(mktemp -d "$runtime/.sdk-upgrade.XXXXXXXX")
+    mv -T "$home" "$upgrade/bin"
+    if ! mv -T "$runtime/.nil-sdk.store" "$upgrade/.nil-sdk.store" ||
+       ! mv -T "$upgrade" "$home"; then
+      if [ -d "$upgrade/.nil-sdk.store" ]; then mv -T "$upgrade/.nil-sdk.store" "$runtime/.nil-sdk.store"; fi
+      mv -T "$upgrade/bin" "$home"
+      rmdir "$upgrade"
+      exit 1
+    fi
+    echo "Moved the existing Photon development SDK to $sdk"
+    if [ "${NIL_RUN_TESTS:-OFF}" = OFF ]; then exit 0; fi
+  fi
+  if [ -e "$home" ] && { [ ! -d "$home" ] || [ -e "$home/nilbuild" ] || [ -L "$store" ]; }; then
+    echo "An unmanaged SDK exists at $home. Move it aside to build a managed SDK." >&2
+    exit 1
+  fi
   if [ -e "$sdk" ] || [ -L "$sdk" ]; then
     if [ ! -L "$sdk" ] || [ "$(dirname "$(readlink -f "$sdk")")" != "$store/versions" ]; then
       echo "An unmanaged SDK exists at $sdk. Move it aside to build a managed SDK." >&2
@@ -55,8 +89,7 @@ if [ "${1:-deps}" = sdk ]; then
   NIL_SDK_DIR="$sdk" NIL_SDK_STORE_DIR="$store" NIL_BUILD_DIR="$PWD/build" \
     NIL_ENABLE_LLVM=ON NIL_ALLOW_DIRTY_SOURCE=OFF NIL_RUN_TESTS="${NIL_RUN_TESTS:-OFF}" \
     CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}" ./scripts/build-sdk.sh
-  jq -e --arg revision "$revision" '.source.revision == $revision and
-    .source.worktree_dirty == false and .build.llvm == "ON"' "$sdk/manifest.json" >/dev/null
+  valid_sdk "$sdk"
   echo "Built the Photon development SDK at $sdk"
   exit 0
 fi

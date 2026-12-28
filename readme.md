@@ -89,9 +89,11 @@ starts a fresh visit and cannot carry a form body.
 
 ## Build from source
 
-Use a clean x86-64 Linux checkout. Install Git, Bash, jq, pkg-config,
-a C++17 toolchain, CMake 3.21 or newer and development files for GTK 4
-and WebKitGTK 6.0 (2.44 or newer). The SDK build also needs Python 3.12+,
+[Djinn](https://github.com/exec-software/exec) builds and tests Photon.
+The Git checkout includes the tool and its project driver. Use x86-64
+Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
+CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
+(2.44 or newer). The SDK build also needs Python 3.12+,
 Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
@@ -102,7 +104,8 @@ have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
 sh setup.sh --name photon
 ./photon sdk
 ./photon deps
-./photon build
+.execute/djinn.an check
+.execute/djinn.an build
 ./photon
 ```
 
@@ -110,18 +113,23 @@ sh setup.sh --name photon
 initializes its 21 source repositories at their recorded commits and
 checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/76668871ca2a4da85434397f6640cb777ea52cdb/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
-flat SDK at `.execute/djinn-runtime/nil-sdk`. Set `NIL_RUN_TESTS=ON` to
-run the framework’s own CTest suite during that step.
+flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. The first run with an
+older managed SDK moves the existing publication into this layout.
+Set `NIL_RUN_TESTS=ON` to run the framework’s CTest suite during setup.
 
 `deps` fetches Dimension, NIL Web and NIL WebView separately and builds
-the Linux provider. Photon stages the imports with Dimension and compiles
-with NIL’s project builder. Both setup commands use ignored Djinn directories.
+the Linux provider. The [Djinn recipes](djinn.photon.nildata) stage imports
+with Dimension and compile the native and VM targets with NIL. After setup,
+building needs no Git network access. `./photon build` runs the same Djinn
+build. Launching from source reuses a matching build.
 
 When upgrading from the earlier browser preview, preserve any local edits.
 Move the old `web`, `webview` and `provider` directories out of
-`.execute/djinn-void/deps/` before running `./photon deps`. To switch from a
-manually installed SDK, move the existing `.execute/djinn-runtime/nil-sdk`
-directory or link aside and unset `NIL_SDK` before running `./photon sdk`.
+`.execute/djinn-void/deps/` before running `./photon deps`. A flat SDK
+installed directly in the real `.execute/djinn-runtime/nil-sdk` directory
+still works. If you linked that directory manually, move the link aside
+and export the absolute path of its target as `NIL_SDK`. Djinn rejects
+directory links in the source tree.
 
 ```sh
 ./photon vm https://example.org/
@@ -129,22 +137,41 @@ directory or link aside and unset `NIL_SDK` before running `./photon sdk`.
 ./photon package ../Photon-linux
 ```
 
-Packaging requires a new directory. Keep its launcher, libraries, data
-files and notices together.
+The Linux package requires a new directory. Keep its launcher, libraries,
+data files and notices together.
+
+### Source archive
+
+Run `.execute/djinn.an package` in Git to archive the selected, staged
+sources under `.execute/djinn-void/packages/`. The archive omits the kit.
+After extracting it, skip the checkout bootstrap and point `DJINN` to
+the [matching external kit](https://github.com/exec-software/exec/tree/b1544f1ca078d34c90cca51ac9e07c5f2b9795e1).
+
+```sh
+export DJINN=/absolute/path/to/exec/.execute/djinn.an
+./photon sdk
+./photon deps
+./photon build
+./photon
+```
 
 ## Verify a checkout
 
 ```sh
 .execute/djinn.an inspect
+.execute/djinn.an check
 .execute/djinn.an audit --config djinn.photon.nildata
-./photon check
+.execute/djinn.an test
 ./photon smoke
 ```
 
-`check` runs Reactor discovery, application contract checks, navigation,
-workspace and session file tests. `smoke` includes those checks and drives
-the real GUI in both execution modes. It requires Python 3, Xvfb, xauth and xdotool. The test
-server listens only on loopback.
+Djinn `check` validates the project and source selection. Djinn `test` runs
+SDK upgrade checks, Reactor discovery and the application, navigation,
+workspace and session suites. Both `./photon test` and the existing
+`./photon check` invoke that recipe. `./photon smoke` adds the GUI in both
+execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
+use a private display and its isolated clipboard to verify address
+selection. The test server listens only on loopback.
 
 For release checks, test whole-session replacement, selective import
 and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
@@ -161,7 +188,7 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Release gates](docs/roadmap.md) · [Linux host](docs/adr/0006-linux-browser.md) ·
 [Navigation](docs/adr/0007-engine-navigation.md) · [Workspaces](docs/adr/0008-free-desktop.md) ·
 [Overview and imports](docs/adr/0009-workspace-overview.md) ·
-[NIL source units](docs/adr/0010-nil-source-units.md) · [Contributing](seed.md)
+[NIL source units](docs/adr/0010-nil-source-units.md) · [Djinn builds](docs/adr/0011-djinn-project-build.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

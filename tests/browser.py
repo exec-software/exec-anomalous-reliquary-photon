@@ -87,7 +87,12 @@ onresize = () => {
 PAGES = {
     "/one": b"First",
     "/two": LINK,
-    "/three": b"Third",
+    "/three": b"""Third<script>
+        addEventListener('click', () => {
+            addEventListener('blur', () => fetch('/left/three'), {once:true});
+            fetch('/active/three');
+        }, {once:true});
+    </script>""",
     "/other": b"Other panel",
     "/west": WORKSPACE,
     "/east": WORKSPACE,
@@ -114,10 +119,7 @@ class Fixture(BaseHTTPRequestHandler):
             self.server.stalled.set()
             if not self.server.release_image.wait(timeout=25):
                 self.server.events.put("timed out holding the image")
-            try:
-                self.reply(None)
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # WebKit may have cancelled the request on navigation.
+            self.reply(None)
             return
         self.server.events.put(self.path)
         if self.path == "/redirect":
@@ -141,8 +143,16 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(page)))
-        self.end_headers()
-        self.wfile.write(page)
+        if page:
+            self.end_headers()
+            self.wfile.write(page)
+        else:
+            # The signal has already reached the queue. Navigation can
+            # cancel its empty acknowledgement before the headers flush.
+            try:
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
 
 def xdo(*args):
@@ -191,8 +201,26 @@ def exercise(edition, command, server, *, confirm):
             return
         raise AssertionError(f"{edition} unexpected request {unexpected} after {seen}")
 
-    def visit(path):
-        xdo("key", "ctrl+l", "sleep", "0.55", "type", "--delay", "8", origin + path)
+    def select_address(previous):
+        # Observe the selection on this test’s private X server. A fixed
+        # pause can expire before GTK focus and DOM selection both finish.
+        subprocess.run(["xsel", "--clipboard", "--clear"], check=True, timeout=3)
+        xdo("key", "ctrl+l")
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            xdo("key", "ctrl+c")
+            result = subprocess.run(
+                ["xsel", "--clipboard", "--output", "--selectionTimeout", "500"],
+                text=True, capture_output=True, timeout=3)
+            if result.returncode == 0 and result.stdout == origin + previous:
+                return
+            time.sleep(0.1)
+        raise AssertionError(f"{edition} did not select the address of {previous}")
+
+    def visit(path, previous=None):
+        if previous is not None:
+            select_address(previous)
+        xdo("type", "--delay", "20", origin + path)
         xdo("key", "Return")
         loaded(path)
 
@@ -208,7 +236,7 @@ def exercise(edition, command, server, *, confirm):
     def explicit_navigation():
         loaded("/one")
         quiet()  # The content message must not cause a visit to /forged.
-        visit("/two")
+        visit("/two", "/one")
         follow_link()
         expect("/prompt")
         quiet()  # No destination request until the user approves.
@@ -220,7 +248,12 @@ def exercise(edition, command, server, *, confirm):
         loaded("/three")
         xdo("key", "ctrl+r")
         loaded("/three")
-        xdo("key", "ctrl+t", "sleep", "0.3")
+        # Start on a real page, then wait for Ctrl+T to transfer focus.
+        # A second Ctrl+L could select text partway through typing.
+        click(480, 340)
+        expect("/active/three")
+        xdo("key", "ctrl+t")
+        expect("/left/three")
         visit("/other")
         xdo("key", "ctrl+w", "sleep", "0.3", "key", "ctrl+r")
         loaded("/three")  # Closing the second panel restored the first.
@@ -232,7 +265,8 @@ def exercise(edition, command, server, *, confirm):
         expect("/ready/landing")
         # Append to the displayed URL. Neither the pre-redirect address nor
         # the child frame URL would produce the requested top-level path.
-        xdo("key", "ctrl+l", "sleep", "0.55", "key", "End", "type", "/next")
+        select_address("/landing")
+        xdo("key", "End", "type", "/next")
         xdo("key", "Return")
         loaded("/landing/next")
         follow_link()
@@ -252,10 +286,10 @@ def exercise(edition, command, server, *, confirm):
         server.release_image = threading.Event()
         try:
             xdo("mousemove", "--window", window, "400", "89")
-            visit("/slow")
+            visit("/slow", "/submitted")
             if not server.stalled.wait(timeout=5):
                 raise AssertionError(f"{edition} did not request the blocking image")
-            visit("/other")
+            visit("/other", "/slow")
         finally:
             server.release_image.set()
         click(24, 89)
@@ -270,7 +304,10 @@ def exercise(edition, command, server, *, confirm):
 
     def workspaces():
         def probe(path, count, size):
-            x = 300 if path == "/west" else 760
+            # The hidden east view is resized only when it is shown. Its
+            # right-hand button covers x=620 only after the smaller layout
+            # has landed. Wait for that hit before sending the single click.
+            x = 300 if path == "/west" else (620 if size == "small" else 760)
             expect("/over" + path, pointer=(x, 340))
             xdo("click", "1")
             expect(f"/live{path}/{count}/{size}")
@@ -295,7 +332,7 @@ def exercise(edition, command, server, *, confirm):
             expect("/shown" + target)
 
         xdo("mousemove", "--window", window, "440", "89")
-        visit("/west")
+        visit("/west", "/three" if confirm else "/slow")
         probe("/west", 1, "large")
         xdo("key", "ctrl+n")
         expect("/away/west")
@@ -362,7 +399,9 @@ def routes(*, native_only=False):
     provider = os.environ.get("NILWEBVIEW_PROVIDER", BUILD.parent / "deps/provider/native/libnilwebview.so")
     assets = [provider, "code/photon.nildata", "code/field.html"]
     if not native_only:
-        sdk = Path(os.environ.get("NIL_SDK", ROOT / ".execute/djinn-runtime/nil-sdk"))
+        runtime = ROOT / ".execute/djinn-runtime/nil-sdk"
+        default = runtime if (runtime / "nilbuild").is_file() else runtime / "bin"
+        sdk = Path(os.environ.get("NIL_SDK", default))
         yield "VM", [sdk / "nilinterpreter", "--no-ai", "--strict-bounds", BUILD / "photon.nil", "--", *assets]
     yield "native", [BUILD / "photon.native", *assets]
 

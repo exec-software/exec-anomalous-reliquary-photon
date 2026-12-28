@@ -4,87 +4,20 @@
 set -euo pipefail
 caller=$PWD
 cd "$(dirname "$(readlink -f "$0")")"
-root=$PWD
-void=$root/.execute/djinn-void
-out=$void/build
-deps=$void/deps
-export NIL_SDK=${NIL_SDK:-"$root/.execute/djinn-runtime/nil-sdk"}
-export DIMENSION_DIR=${DIMENSION_DIR:-"$deps/dimension"}
-export NILWEB_SRC=${NILWEB_SRC:-"$deps/web/src"}
-export NILWEBVIEW_SRC=${NILWEBVIEW_SRC:-"$deps/webview/src"}
-export NILWEBVIEW_PROVIDER=${NILWEBVIEW_PROVIDER:-"$deps/provider/native/libnilwebview.so"}
-fail() { echo "Photon — $*" >&2; exit 1; }
+source scripts/environment.sh
+djinn=${DJINN:-"$root/.execute/djinn.an"}
 
-require_sdk() {
-  [[ -x $NIL_SDK/nilbuild && -x $NIL_SDK/nilinterpreter && -d $NIL_SDK/nilstd ]] ||
-    fail "Run ./photon sdk or set NIL_SDK to a flat NIL SDK. See readme.md."
-}
-require_provider() {
-  [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
-    fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
-}
-build_photon() {
-  require_sdk
-  local module
-  for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
-      "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix"; do
-    [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
-  done
-  mkdir -p "$out"
-  # Reuse a source launch only if the project, SDK and imports still match.
-  local stamp stage
-  stamp=$({
-    sha256sum photon scripts/dependencies.sh nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
-    find code "$DIMENSION_DIR/code" "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" \
-      -type f \( -name '*.ny' -o -name '*.matrix' -o -name '*.nildata' \) -print0 |
-      LC_ALL=C sort -z | xargs -0 sha256sum
-  } | sha256sum)
-  if [[ ${1:-} = reuse && -x $out/photon.native && -s $out/photon.nil &&
-        -f $out/inputs && $(<"$out/inputs") = "$stamp" && -d $void/imports ]]; then
-    return
-  fi
-  mkdir -p "$void"
-  stage=$(mktemp -d "$void/.imports.XXXXXXXX")
-  if ! "$DIMENSION_DIR/dimension" stage "$stage/checked" anomalous.html anomalous.application anomalous.desk; then
-    rm -rf -- "$stage"
-    fail "Dimension could not stage the browser imports."
-  fi
-  cp -R "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" "$stage/checked/"
-  if ! diff -qr "$stage/checked" "$void/imports" >/dev/null 2>&1; then
-    if [[ -e $void/imports ]]; then mv -T "$void/imports" "$stage/old"; fi
-    mv -T "$stage/checked" "$void/imports"
-  fi
-  rm -rf -- "$stage"
-  if ! "$NIL_SDK/nilbuild" build --project nil.project.nildata --sdk "$NIL_SDK" \
-      --target all --no-bundle >"$out/compile.log" 2>&1; then
-    cat "$out/compile.log" >&2
-    exit 1
-  fi
-  [[ -s $out/photon.nil && -x $out/photon.native ]] || fail "Missing build output."
-  printf '%s\n' "$stamp" > "$out/inputs"
-  echo "Built Photon for the NIL VM and native Linux." >&2
-}
-check_photon() {
-  build_photon
-  local suite
-  "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition; do
-    local args=()
-    if [[ $suite = application ]]; then args=(code/photon.nildata); fi
-    "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
-        -o "$out/$suite.nil" "tests/$suite.ny"
-    "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/$suite.nil" -- "${args[@]}"
-    "$NIL_SDK/nilassembler" -o "$out/$suite.o" "$out/$suite.nil"
-    "$NIL_SDK/nillinker" -o "$out/$suite.native" "$out/$suite.o"
-    "$out/$suite.native" "${args[@]}"
-  done
+run_djinn() {
+  [[ -x "$djinn" ]] || fail "Use the bundled Djinn or set DJINN to its absolute path."
+  [[ ! -L $runtime_sdk ]] || fail "Run ./photon sdk to migrate the previous SDK. For a manual link, move it aside and set NIL_SDK."
+  "$djinn" "$1" --project "$root"
 }
 package_photon() {
   local target=$1
   if [[ $target != /* ]]; then target=$caller/$target; fi
   [[ ! -e $target ]] || fail "Choose a new package directory."
   require_provider
-  build_photon
+  run_djinn build
   mkdir "$target"
   mkdir -p "$target/lib" "$target/share/licenses"
   install -m755 scripts/launch.sh "$target/photon"
@@ -101,12 +34,12 @@ package_photon() {
 }
 case ${1:-run} in
   sdk|deps) [[ $# = 1 ]] || fail "Use ./photon $1 without arguments."; exec sh scripts/dependencies.sh "$1" ;;
-  build) build_photon; exit ;;
-  check) check_photon; exit ;;
-  smoke) require_provider; check_photon; exec python3 tests/browser.py ;;
+  build) run_djinn build; exit ;;
+  check|test) run_djinn test; exit ;;
+  smoke) require_provider; run_djinn test; exec python3 tests/browser.py ;;
   package) [[ $# = 2 ]] || fail "Use ./photon package NEW_DIRECTORY"; package_photon "$2"; exit ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--confirm] [ADDRESS] | sdk | deps | build | check | smoke | package NEW_DIRECTORY'; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--confirm] [ADDRESS] | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY'; exit ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;
@@ -117,7 +50,9 @@ fi
 require_provider
 export GTK_THEME=${GTK_THEME:-Adwaita:dark}
 args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
-build_photon reuse
+require_sdk
+build_inputs
+current_build || run_djinn build
 if [[ $route = vm ]]; then
   exec "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/photon.nil" -- "${args[@]}"
 fi
