@@ -154,7 +154,7 @@ end fn
 # Only local controls post commands. Bind gestures to the surface and desk
 # that presented them. A returning desk has a fresh epoch even if IDs match.
 fn queue_command(ui: shell, desk: session, id: i32, packet: text)
-  let tag = Convert.i64_to_text(desk.epoch) + "|"
+  let tag = control_epoch(desk) + "|"
   if not starts_with(packet, tag) or ui.command != "" then return end if
   let message = packet.substr(tag.len(), packet.len() - tag.len())
   let at = index_of(message, "|") as i32

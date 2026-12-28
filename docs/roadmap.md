@@ -13,9 +13,10 @@ evidence for the host, the browsing experience and the guest.
   running session or explicitly confirm a full replacement.
   [Save selected workspaces](adr/0012-save-workspaces.md) to create a
   portable session without closing or reloading the other pages.
-  [Workspace navigation](adr/0013-workspace-navigation.md) is in progress.
-  Verify keyboard focus across live panels and tab order across saved
-  sessions with Dimension’s desk strip.
+  [Workspace navigation](adr/0013-workspace-navigation.md) follows a stable
+  panel strip, transfers keyboard focus and keeps reordered tabs in saved
+  sessions. The [live checks](../tests/navigation.py) use three independent
+  WebKit inputs and the GTK file chooser.
 - [Djinn](adr/0011-djinn-project-build.md) checks the project, builds both
   native and NIL VM executables and runs the test recipe. Its source package
   uses the Git index. The Linux package bundles the native target and provider.
@@ -29,7 +30,10 @@ evidence for the host, the browsing experience and the guest.
   navigation operations and discovers the repeatable page in Reactor.
   See [Dimension's web navigation decision](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0010-explicit-web-navigation.md).
   The [desk strip](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0012-desk-removal-and-free-placement.md)
-  supplies workspace identities, names, selection and removal.
+  supplies workspace identities, names, selection and removal. Dimension’s
+  [move_desk](https://github.com/exec-software/exec-anomalous-dimension/blob/e0e1b4615d3d5f5967be6b688f312a07b36fa697/docs/adr/0018-desk-reordering.md)
+  moves a tab by identity without changing the active workspace. Photon
+  checks the original generation and session epoch before committing a drop.
 - [NIL Framework #98](https://github.com/exec-software/exec-nilf/pull/98) and
   [NIL WebView #5](https://github.com/exec-software/exec-nilf-webview/pull/5)
   merged opt-in Linux browser navigation. Photon needs engine-owned

@@ -1,6 +1,6 @@
 # 0013 · Cycle through live panels and reorder workspaces
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -18,11 +18,12 @@ save assigns fresh ones. Unroll the destination, raise it and transfer
 keyboard focus. Keep Stage on the chosen page. Preserve the sides of a
 pair until the user chooses a page outside it.
 
-Drag a workspace title to a new slot. Keep the preview in the trusted
-controls. Commit one move on release using the original session epoch,
-workspace identity and final zero-based position. Use Dimension's desk
-strip as the authority for order and selection. Keep Photon's workspace
-array aligned with it. Changing position must leave live controls,
+Drag a workspace title to a new slot, or use Ctrl+Shift+Left or Right
+while the title has keyboard focus. Keep the preview in the trusted
+controls. Reject a stale session epoch or strip generation. On release,
+give [Dimension](https://github.com/exec-software/exec-anomalous-dimension/blob/e0e1b4615d3d5f5967be6b688f312a07b36fa697/docs/adr/0018-desk-reordering.md)
+the workspace identity and final zero-based position. Match Photon's
+workspace array to the returned strip by ID. Moving a tab leaves live controls,
 addresses, page history, workspace identities and selection intact.
 
 ## Tradeoffs
@@ -35,7 +36,8 @@ workspace positions.
 
 ## Verification
 
-Run the Djinn checks on the strict VM and native Linux. Exercise wrapping
+Run `./photon test` and `python3 -B tests/navigation.py` on the strict VM
+and native Linux. Exercise wrapping
 in both directions, sparse IDs, folded panels, Stage and pairs. Check
 invalid moves, selection, strip generation, saved order and import.
 Use real keyboard and pointer input with loopback pages under Xvfb.

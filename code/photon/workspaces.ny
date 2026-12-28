@@ -136,6 +136,23 @@ fn close_space(d: desktop) -> text
   return ""
 end fn
 
+# Follow Dimension's new strip by identity. Keep the same live panel
+# stacks and publish both arrays only after all workspaces are accounted for.
+fn move_space(d: desktop, id: text, target: i32) -> text
+  let moved = move_desk(d.strip, id, target as i64)
+  if moved.is_error() then return moved.unwrap_error() end if
+  let strip = moved.unwrap()
+  let spaces: array<workspace> = []
+  for tab in strip.tabs
+    let index = desk_index(d, tab.id)
+    if index < 0 then return "That workspace no longer exists." end if
+    spaces.push(d.spaces[index])
+  end for
+  d.strip = strip
+  d.spaces = spaces
+  return ""
+end fn
+
 fn free_space(space: workspace)
   space.stage = 0
   space.pair = 0
@@ -406,6 +423,9 @@ pub fn apply_layout(d: desktop, command: text) -> text
   if args.length() < 2 then return "Unknown workspace command." end if
   let verb = args.items[0]
   if verb == "map" then return map_action(d, args.items) end if
+  if verb == "desk-move" and args.length() == 3 then
+    return move_space(d, args.items[1], number(args.items[2]))
+  end if
   if verb == "desk" and args.length() == 2 then return set_strip(d, select_desk(d.strip, args.items[1])) end if
   let mut need = 2
   if verb == "move" then need = 6 end if
