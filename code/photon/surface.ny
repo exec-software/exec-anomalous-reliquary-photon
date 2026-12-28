@@ -10,6 +10,7 @@ import nilwebview
 import photon.workspaces
 import photon.session
 import photon.archive
+import photon.address
 
 fn q(value: text) -> text
   return to_json(string_value(value).unwrap()).unwrap()
@@ -46,9 +47,9 @@ fn summary(desk: session, space: workspace) -> text
   return panels + "]"
 end fn
 
-# Only the overview needs the background panels. Read the live model
-# directly so the map is available even when a page cannot be saved.
-fn workspace_maps(desk: session) -> text
+# The overview follows live pages. Save review uses a frozen copy and
+# marks an unsupported address as null, distinct from a blank start page.
+fn workspace_maps(desk: saved_session, saving: bool) -> text
   let mut out = "["
   let mut i = 0
   for space in desk.layout.spaces
@@ -60,8 +61,14 @@ fn workspace_maps(desk: session) -> text
     for item in space.panels
       if not first then out = out + "," end if
       first = false
-      let web = find_page(desk, item.id).unwrap()
-      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + q(address_of(web))
+      let mut url = "null"
+      for page in desk.pages
+        if page.id == item.id then
+          if not saving or page.url == "" or web_address(page.url).is_ok() then url = q(page.url) end if
+          break
+        end if
+      end for
+      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + url
         + ",\"folded\":" + flag(item.folded) + ",\"x\":" + num(item.x) + ",\"y\":" + num(item.y)
         + ",\"w\":" + num(item.w) + ",\"h\":" + num(item.h) + "}"
     end for
@@ -90,8 +97,12 @@ fn bar_state(desk: session) -> text
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
-  if desk.overlay == "overview" then out = out + ",\"maps\":" + workspace_maps(desk) end if
-  if desk.preview.is_some() then
+  if desk.overlay == "overview" then out = out + ",\"maps\":" + workspace_maps(live_session(desk), false) end if
+  if desk.preview.is_some() and desk.overlay == "export" then
+    let frozen = desk.preview.unwrap()
+    out = out + ",\"preview\":{\"active\":" + q(frozen.layout.strip.active)
+      + ",\"desks\":" + workspace_maps(frozen, true) + "}"
+  else if desk.preview.is_some() then
     let review = encode_session(desk.preview.unwrap())
     if review.is_ok() then out = out + ",\"preview\":" + review.unwrap() end if
   end if
@@ -176,7 +187,13 @@ pub fn observe(desk: session)
   if width > 0 and height > 0 and (width != desk.width or height != desk.height) then
     desk.width = width
     desk.height = height
-    invalidate(desk)
+    # A resize cancels panel gestures, but the frozen file review has no
+    # draggable panels. Its selection remains valid while the bar repaints.
+    if desk.preview.is_some() then
+      desk.dirty = true
+    else
+      invalidate(desk)
+    end if
   end if
   let mut focused = 0
   for tab in desk.pages

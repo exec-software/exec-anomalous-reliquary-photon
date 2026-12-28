@@ -25,7 +25,8 @@ struct shell
   keys: array<Widget>
   actions: array<text>
   dialog: Option<Widget>
-  saving: bool
+  dialog_action: text
+  export_data: text
   command: text
   origin: i32
 end struct
@@ -71,36 +72,70 @@ end fn
 
 fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
   if ui.dialog.is_none() or not event_for(event, ui.dialog.unwrap()) then return end if
+  let action = ui.dialog_action
+  let data = ui.export_data
   ui.dialog = Option.None
+  ui.dialog_action = ""
+  ui.export_data = ""
   desk.dirty = true
   if event.content == "" then return end if
-  if ui.saving then
+  if action == "load" then
+    open_file(desk, event.content)
+    return
+  end if
+  let mut contents = data
+  if action == "save" then
     let saved = snapshot(desk)
     if saved.is_error() then
       desk.note = saved.unwrap_error()
       return
     end if
-    let written = write_bytes_atomic(event.content, to_bytes(saved.unwrap()), true)
-    if written.is_error() then
-      desk.note = "Could not save the session. Try a different location."
-    else
-      desk.note = "Session saved."
-    end if
+    contents = saved.unwrap()
+  else if action != "export" or desk.overlay != "export" or data == "" then
+    return
+  end if
+  let written = write_bytes_atomic(event.content, to_bytes(contents), true)
+  if written.is_error() then
+    desk.note = "Could not save the session. Try a different location."
   else
-    open_file(desk, event.content)
+    if action == "export" then
+      desk.preview = Option.None
+      desk.overlay = ""
+      desk.focus = false
+      invalidate(desk)
+    end if
+    desk.note = "Session saved."
   end if
 end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if starts_with(command, "write ") then
+    if desk.overlay != "export" then return "" end if
+    desk.dirty = true
+    desk.note = ""
+    let selected = selected_snapshot(desk, command.substr(6, command.len() - 6))
+    if selected.is_error() then
+      desk.note = selected.unwrap_error()
+      return ""
+    end if
+    let dialog = choose_save_file(ui.host, "Save selected workspaces", "Workspaces.photon")
+    if dialog.is_error() then
+      desk.note = dialog.unwrap_error()
+    else
+      ui.dialog = Option.Some(dialog.unwrap())
+      ui.dialog_action = "export"
+      ui.export_data = selected.unwrap()
+    end if
+    return ""
+  end if
   if command == "save" or command == "load" then
     if desk.preview.is_some() or desk.overlay == "confirm-close" then return "" end if
     desk.overlay = ""
     desk.note = ""
     desk.dirty = true
     invalidate(desk)
-    ui.saving = command == "save"
-    let result = if ui.saving then
+    let result = if command == "save" then
       choose_save_file(ui.host, "Save session with page addresses", "Session.photon")
     else
       choose_file(ui.host, "Open Photon session", "")
@@ -109,6 +144,7 @@ fn act(ui: shell, desk: session, command: text) -> text
       desk.note = result.unwrap_error()
     else
       ui.dialog = Option.Some(result.unwrap())
+      ui.dialog_action = command
     end if
     return ""
   end if
@@ -238,12 +274,12 @@ end fn
 fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, confirm: bool) -> text
   let root = window_root(host)
   let keys: array<Widget> = []
-  let titles = ["Open session…", "Save session…", "Quit Photon",
+  let titles = ["Open session…", "Save session…", "Save workspaces…", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
     "New panel", "Close panel", "Focus address", "Reload", "Home", "Side by side", "Stage", "Return to desktop", "Tile panels"]
-  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
+  let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
     "Ctrl+T", "Ctrl+W", "Ctrl+L", "Ctrl+R", "Ctrl+H", "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
-  let actions = ["load", "save", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
+  let actions = ["load", "save", "export", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
     "new", "close", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
   let mut i = 0
   while i < 10
@@ -253,7 +289,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Go to"]
-  let counts = [3, 5, 9, 10]
+  let counts = [4, 5, 9, 10]
   i = 0
   let mut group = 0
   for label in menus
@@ -280,7 +316,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, input: text, co
   if initial.is_error() then return initial.unwrap_error() end if
   let ui = shell {
     host: host, bar: bar, keys: keys, actions: actions,
-    dialog: Option.None, saving: false, command: "", origin: 0
+    dialog: Option.None, dialog_action: "", export_data: "", command: "", origin: 0
   }
   let desk = new_session(provider, board, confirm)
   let issue = run(ui, desk, markup, input)

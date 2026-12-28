@@ -44,6 +44,10 @@ Keep these boundaries intact when changing navigation.
   Replacement has its own confirmation. Suppress global close and reload
   shortcuts while the target page is hidden behind the overview.
   Never restore permissions, request bodies or provider handles from a file.
+- [Selective saving](docs/adr/0012-save-workspaces.md) uses a detached review.
+  A background history change must never change an address after review.
+  Bind the mask to the visible strip and revalidate the final selection.
+  A window resize changes placement while keeping that same file review.
 - A loaded panel needs two WebViews. The old 16-view limit could stop an
   eighth page loading. Exercise all twelve pages and slot reuse against the
   actual paired SDK and provider before changing either revision.

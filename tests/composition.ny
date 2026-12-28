@@ -5,6 +5,7 @@ module photon_composition_tests
 
 import nil.std.core
 import nil.std.io
+import nil.std.text
 import photon.workspaces
 import photon.archive
 import photon.composition
@@ -95,6 +96,48 @@ fn partial()
   check(live.strip.active == "desk-1" and live.spaces.len() == 1, "selection changed live desktop")
 end fn
 
+fn save_selection()
+  let source = fixture()
+  let both = select_workspaces(source, "110").unwrap()
+  check(both.layout.strip.active == "desk-2", "preserve selected active workspace")
+  check(both.layout.strip.tabs[0].title == both.layout.strip.tabs[1].title, "duplicate names merged")
+  let staged = select_workspaces(source, "010").unwrap()
+  check(staged.layout.serial == 1 and staged.layout.next_panel == 2, "renumber selected IDs")
+  check(staged.layout.strip.active == "desk-1" and front(staged.layout) == 2, "renumber active workspace")
+  check(current_space(staged.layout).stage == 2 and staged.layout.spaces[0].panels[0].folded, "Stage and fold")
+  check(staged.pages[0].url == "" and staged.pages[1].url == "https://example.org/stage", "page bindings")
+
+  # A skipped workspace's name, addresses and retired IDs must not leak into the file.
+  source.layout.strip.tabs[1].title = "Private notes"
+  source.layout.serial = 2147483647
+  source.layout.next_panel = 2147483647
+  let before = encode_session(source).unwrap()
+  let chosen = select_workspaces(source, "101").unwrap()
+  let encoded = encode_session(chosen).unwrap()
+  check(not contains(encoded, "Private notes") and not contains(encoded, "example.org/stage"), "omitted metadata")
+  check(not contains(encoded, "2147483647"), "retired IDs disclosed")
+  let saved = decode_session(encoded).unwrap()
+  check(saved.light and saved.layout.strip.active == "desk-1", "theme and first selected workspace")
+  check(saved.layout.serial == 2 and saved.layout.next_panel == 2 and saved.pages.len() == 2, "selection size")
+  check(saved.layout.strip.tabs[1].title == "Empty λ" and saved.layout.spaces[1].panels.len() == 0, "empty desk")
+  let pair = current_space(saved.layout)
+  check(pair.stage == 2 and pair.pair == 1 and front(saved.layout) == 2, "preserve pair sides and focus")
+  check(pair.panels[1].x == 10 and pair.panels[1].y == 20 and pair.panels[1].w == 300
+    and pair.panels[1].h == 400 and saved.pages[1].url == "https://example.org/left", "saved geometry and URL")
+  check(encode_session(saved).unwrap() == encoded, "selection round trip")
+  chosen.layout.strip.tabs[0].title = "Edited"
+  chosen.layout.spaces[0].panels[1].x = 99
+  chosen.pages[0].url = ""
+  for mask in ["", "00", "000", "10x", "10 1", "1111", "λ0"]
+    check(select_workspaces(source, mask).is_error(), "accepted invalid save selection " + mask)
+  end for
+  check(encode_session(source).unwrap() == before, "selection mutated source")
+  source.light = false
+  let blank = decode_session(encode_session(select_workspaces(source, "001").unwrap()).unwrap()).unwrap()
+  check(not blank.light and blank.layout.serial == 1 and blank.layout.next_panel == 0
+    and blank.pages.len() == 0 and front(blank.layout) == 0, "dark session with only an empty workspace")
+end fn
+
 fn limits()
   let incoming = fixture()
   let live = new_desktop()
@@ -131,6 +174,7 @@ end fn
 fn main() -> i32
   all_spaces()
   partial()
+  save_selection()
   limits()
   writeln("Photon session composition passed")
   return 0
