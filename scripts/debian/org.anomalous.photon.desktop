@@ -1,0 +1,17 @@
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Photon
+GenericName=Web Browser
+Comment=Browse the web in panels and workspaces
+Exec=/usr/bin/photon %u
+TryExec=/usr/bin/photon
+Icon=org.anomalous.photon
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=photon
+StartupNotify=true
+Keywords=Internet;Browser;Web;Anomalous;Workspaces;
