@@ -38,6 +38,11 @@ if (path === '/p1') document.onvisibilitychange = () => {
 def exercise(edition, app, server, path):
     origin = f"http://127.0.0.1:{server.server_port}"
     seen = []
+    # Five frames and three sites share one interpreter event pump. For
+    # transitions with no server acknowledgement, allow the VM time to
+    # deliver the toolbar command before injecting a native shortcut.
+    vm = edition == "VM"
+    settle = 2.1 if vm else 0.8
 
     def expect(*paths):
         # Restoring pages can interleave requests from several processes.
@@ -80,13 +85,14 @@ def exercise(edition, app, server, path):
         raise AssertionError(f"{edition} could not select {expected!r}")
 
     def drag(start, end, *, y=46, cancel=False):
-        xdo("mousemove", "--window", window, str(start), "46", "mousedown", "1", "sleep", "0.12",
-            "mousemove", "--window", window, str((start + end) // 2), "46", "sleep", "0.12",
-            "mousemove", "--window", window, str(end), str(y), "sleep", "0.15")
+        pause = "0.45" if vm else "0.12"
+        xdo("mousemove", "--window", window, str(start), "46", "mousedown", "1", "sleep", pause,
+            "mousemove", "--window", window, str((start + end) // 2), "46", "sleep", pause,
+            "mousemove", "--window", window, str(end), str(y), "sleep", "0.6" if vm else "0.15")
         if cancel:
             xdo("key", "Escape", "sleep", "0.3")
         xdo("mouseup", "1")
-        quiet(0.8)  # A stray click on the background workspace would reveal p1.
+        quiet(settle)  # A stray click on the background workspace would reveal p1.
 
     def chooser(save=False):
         title = "^Save session with page addresses$" if save else "^Open Photon session$"
@@ -140,11 +146,11 @@ def exercise(edition, app, server, path):
     expect("/shown")
     xdo("key", "ctrl+n")
     expect("/away")
-    quiet(0.8)
+    quiet(settle)
     xdo("key", "ctrl+n")
-    quiet(0.8)
+    quiet(settle)
     xdo("key", "ctrl+shift+f")
-    quiet(0.8)
+    quiet(settle)
     # Pull a background tab out of the strip, then move it to the second
     # slot and cancel a drag back. Cancellation should leave Stage intact.
     drag(435, 435, y=90)
@@ -153,15 +159,17 @@ def exercise(edition, app, server, path):
     # On a blank panel, the disabled page controls are skipped on the
     # way back from the address. Traverse theme, Save, Open, Downloads,
     # new workspace and the rename pencil to reach the active title.
-    xdo("key", "ctrl+l", "sleep", "0.8", "key", "--repeat", "7", "--delay", "140", "shift+Tab",
+    xdo("key", "ctrl+l", "sleep", str(settle), "key", "--repeat", "7", "--delay", "140", "shift+Tab",
         "sleep", "0.3", "key", "ctrl+shift+Left")
-    quiet(0.8)
+    quiet(settle)
     xdo("mousemove", "--window", window, "555", "46", "click", "--repeat", "2", "--delay", "110", "1")
+    if vm:
+        quiet(0.8)
     selected_text("Workspace 3")
     xdo("type", "--delay", "15", "Experiments")
     selected_text("Experiments")
     xdo("key", "Return")
-    quiet(0.8)
+    quiet(3.5 if vm else settle)
     chooser(save=True)
     saved = json.loads(path.read_bytes())
     desks = saved["desks"]
@@ -176,13 +184,13 @@ def exercise(edition, app, server, path):
 
     chooser()
     expect("/away")
-    quiet()
+    quiet(settle)
     xdo("key", "ctrl+shift+F6")  # The session review also owns the keyboard.
     quiet()
     click(881, 750)  # Review full replacement.
-    quiet()
+    quiet(settle)
     click(1091, 750)
-    xdo("sleep", "0.7", "key", "alt+3")
+    xdo("sleep", "3.5" if vm else "0.7", "key", "alt+3")
     expect("/p1", "/p2", "/p3", "/ready/p1", "/ready/p2", "/ready/p3")
     click(510, 340)
     type_into(2, "z")  # The saved front panel now has a fresh document.
