@@ -90,6 +90,7 @@ fn bar_state(desk: session) -> text
   let mut out = common(desk, 0) + ",\"tabs\":" + tabs + "],\"desk\":" + q(d.strip.active)
     + ",\"panels\":" + summary(desk, current_space(d)) + ",\"overlay\":" + q(desk.overlay)
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
+    + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
     + ",\"note\":" + q(desk.note)
   let active = find_page(desk, front(d))
   if active.is_some() then
@@ -97,7 +98,9 @@ fn bar_state(desk: session) -> text
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
-  if desk.overlay == "overview" then out = out + ",\"maps\":" + workspace_maps(live_session(desk), false) end if
+  if desk.overlay == "overview" or desk.overlay == "recovery" then
+    out = out + ",\"maps\":" + workspace_maps(live_session(desk), false)
+  end if
   if desk.preview.is_some() and desk.overlay == "export" then
     let frozen = desk.preview.unwrap()
     out = out + ",\"preview\":{\"active\":" + q(frozen.layout.strip.active)

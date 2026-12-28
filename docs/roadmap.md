@@ -3,6 +3,18 @@
 The Linux development build is v1-rc.1. Qualifying v1 requires separate
 evidence for the host, the browsing experience and the guest.
 
+## Everyday use on Linux
+
+Use Photon on Linux to test Anomalous interactions through Dimension and
+Lambda during development. Keep the workspace model and the trusted user
+decisions shared. Linux owns the GTK host, WebKit renderer and local paths.
+[Session recovery](adr/0014-session-recovery.md) now uses Dimension’s
+[portable settings](https://github.com/exec-software/exec-anomalous-dimension/blob/e0e1b4615d3d5f5967be6b688f312a07b36fa697/code/anomalous.settings/readme.md)
+for the preference and writer lock. The [restart test](../tests/recovery.py)
+checks both normal quit and forced termination, including review before
+visiting any saved address. Persistent site data, profile controls,
+bookmarks and downloads remain open.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
@@ -26,7 +38,7 @@ evidence for the host, the browsing experience and the guest.
   before running the upstream builder. Web and WebView remain independent.
   The [dependency script](../scripts/dependencies.sh) pins the three
   repositories and Dimension’s SDK branch by commit.
-- Dimension stages the HTML, desk and application modules, matches explicit
+- Dimension stages the HTML, desk, settings and application modules, matches explicit
   navigation operations and discovers the repeatable page in Reactor.
   See [Dimension's web navigation decision](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0010-explicit-web-navigation.md).
   The [desk strip](https://github.com/exec-software/exec-anomalous-dimension/blob/32bcf11d15bbea85a01c233796e8d7ec8d07c541/docs/adr/0012-desk-removal-and-free-placement.md)

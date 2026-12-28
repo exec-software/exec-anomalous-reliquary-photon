@@ -75,6 +75,8 @@ pub struct session
   quit: bool
   overlay: text
   note: text
+  recovery_mode: text
+  recovery_issue: text
   preview: Option<saved_session>
   width: i32
   height: i32
@@ -91,6 +93,7 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
+    recovery_mode: "off", recovery_issue: "",
     preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,
     drag: Option.None, dragging_tab: false, reset: 0, restored: 0
   }
