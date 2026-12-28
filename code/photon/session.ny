@@ -17,6 +17,7 @@ import photon.workspaces
 import photon.archive
 import photon.composition
 import photon.profiles
+import photon.bookmarks
 
 # The chrome has its own HTML control and queue. Only its messages reach
 # dispatch. Page events can suggest a URL, never a browser action.
@@ -72,14 +73,25 @@ pub struct website_identity
   names: array<text>
   startup: bool
   choosing: bool
+  active: Option<profile_lease>
   editing: Option<profile_lease>
   visited: bool
+end struct
+
+# Only the running window owns bookmarks. Neither the collection nor the
+# address currently under review belongs to an imported or saved layout.
+pub struct bookmark_control
+  items: array<bookmark>
+  problem: text
+  picked: Option<bookmark>
+  from_list: bool
 end struct
 
 pub struct session
   provider: text
   confirm: bool
   identity: website_identity
+  marks: bookmark_control
   root: Widget
   pages: array<page>
   layout: desktop
@@ -108,8 +120,9 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
     provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
     identity: website_identity {
-      name: "", directory: "", names: [], startup: false, choosing: false, editing: Option.None, visited: false
+      name: "", directory: "", names: [], startup: false, choosing: false, active: Option.None, editing: Option.None, visited: false
     },
+    marks: bookmark_control { items: [], problem: "", picked: Option.None, from_list: false },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",
     preview: Option.None, width: 1180, height: 753, epoch: 1, order: "", observed: 0,

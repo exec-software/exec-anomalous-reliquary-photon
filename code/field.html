@@ -304,6 +304,59 @@ label.sheet:has(input:disabled) { cursor:default }
   #result {padding:8px} #result h2 {font-size:18px; margin:5px 0}
   #result>svg {display:none} #result p {margin-bottom:8px}
 }
+#bookmark[aria-pressed=true] svg { fill:currentColor }
+#bookmark svg { width:16px }
+#overlay .bookmark-head { display:flex; align-items:center; gap:20px; flex-wrap:wrap }
+.bookmark-head h2,.bookmark-head .owner { display:flex; align-items:center; gap:10px }
+.bookmark-head h2 svg { width:24px; height:24px; color:var(--accent) }
+.bookmark-head .owner { color:var(--dim); font-size:13px; border-left:1px solid var(--rule); padding-left:18px }
+#overlay .library { padding:0; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); overflow:hidden }
+.library .results { padding:16px 0 16px var(--gutter); overflow:auto; scrollbar-width:thin }
+.results .match { background:var(--wash); box-shadow:inset 2px 0 var(--accent) }
+.results button { width:100%; height:auto; min-height:69px; padding:12px 18px; gap:15px; text-align:left; justify-content:start }
+.results button+button { border-top:1px solid var(--rule) }
+.results .initial { width:34px; height:36px; display:grid; place-items:center; font-size:16px; flex:none;
+  border:1px solid var(--rule); color:var(--dim) }
+.results .match .initial { color:var(--accent); border-color:var(--accent) }
+.results .match svg { color:var(--accent) }
+.results button:not(.match) svg { visibility:hidden }
+.results .text { min-width:0; flex:1 }
+.results .long { display:block; font-size:16px; color:var(--display) }
+.results .address { font:12px/1.5 monospace; color:var(--dim); margin-top:4px; direction:ltr; unicode-bidi:isolate }
+.library .selection { display:flex; flex-direction:column; justify-content:safe center; align-items:flex-start;
+  padding:24px max(var(--gutter),5vw) 28px 5vw; overflow:auto; border-left:1px solid var(--rule); background:var(--paper) }
+.selection .art,.bookmark-review .art { display:block; height:auto; width:min(155px,90%); color:var(--line); stroke-width:1; margin-bottom:28px }
+.selection h3,.bookmark-review h3 { font-size:25px; font-weight:400; color:var(--display); letter-spacing:-.02em;
+  margin:0; overflow-wrap:anywhere; max-width:100% }
+.bookmark-url { font:13px/1.6 monospace; direction:ltr; unicode-bidi:isolate; margin-top:12px;
+  color:var(--dim); overflow-wrap:anywhere; user-select:text; max-width:100% }
+.selection .choices { display:flex; flex-wrap:wrap; gap:10px; margin-top:26px }
+.selection button { padding:0 12px; height:34px }
+.selection button:not(.primary) { border:1px solid var(--rule) }
+.selection .manage { margin-top:16px; display:flex; gap:20px }
+.selection .manage button { padding:0; border:0; color:var(--dim); font-size:13px }
+.selection .manage button:hover { color:var(--accent); background:transparent }
+.selection .manage svg { width:14px }
+#overlay .library.blank { display:flex; align-items:safe center; justify-content:center; overflow:auto }
+.library.blank .selection { background:none; border:0; padding:24px; align-items:center; text-align:center }
+.bookmark-review .bookmark-url,.selection .bookmark-url { max-height:24vh; overflow:auto; flex-shrink:0 }
+@media(max-width:800px),(max-height:530px) {
+  .selection .art { display:none }
+  .bookmark-head .owner { display:block; max-width:17vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .library .selection { padding:20px }
+  .selection h3 { font-size:20px }
+  .results button { gap:8px; padding:9px; min-height:58px }
+  .results .initial { display:none }
+}
+@media(max-width:630px) {
+  #overlay .library { grid-template-columns:1fr; grid-template-rows:minmax(80px,1fr) auto; overflow:auto }
+  .library .selection { border-top:1px solid var(--rule); border-left:0; padding:12px 16px; max-height:38vh }
+  .library .results { padding:6px 16px }
+  .selection .choices,.selection .manage { margin-top:8px }
+  .selection .bookmark-url { margin-top:6px }
+  .bookmark-head .search { order:3; width:100% }
+  .bookmark-head button { margin-left:auto }
+}
 </style>
 </head>
 <body>
@@ -320,6 +373,7 @@ label.sheet:has(input:disabled) { cursor:default }
     <symbol id="pen" viewBox="0 0 20 20"><path d="m3 13 10-10 4 4L7 17H3ZM11 5l4 4"/></symbol>
     <symbol id="layers" viewBox="0 0 20 20"><path d="M2 6 10 2l8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/></symbol>
     <symbol id="history" viewBox="0 0 20 20"><path d="M3 3v5h5M3 8a7.5 7.5 0 1 1 .5 5M10 6v4l3 2"/></symbol>
+    <symbol id="ribbon" viewBox="0 0 20 20"><path d="M4.5 2.5H15.5V17L10 13.5 4.5 17Z"/></symbol>
     <symbol id="person" viewBox="0 0 20 20"><circle cx="10" cy="6" r="3.5"/><path d="M3 17c0-3.5 3.5-5.5 7-5.5s7 2 7 5.5Z"/></symbol>
   </defs>
 </svg>
@@ -349,6 +403,9 @@ label.sheet:has(input:disabled) { cursor:default }
     <input id="address" placeholder="Search or enter an address" aria-label="Address" spellcheck="false" autocomplete="off" dir="ltr">
     <button aria-label="Go" title="Go"><svg><use href="#arrow"/></svg></button>
   </form>
+  <button id="bookmark" data-action="bookmark" aria-pressed="false" aria-label="Bookmark this page" title="Bookmark this page (Ctrl+D)" disabled><svg><use href="#ribbon"/></svg></button>
+  <button data-action="bookmarks" title="Show bookmarks (Ctrl+B)" aria-label="Show bookmarks"><svg viewBox="0 0 20 20"><path d="M3 3v14M7 3v14M11 3v14M14 4l4 12M3 6h4"/></svg></button>
+  <div class="rule"></div>
   <button id="pair" data-action="pair" aria-pressed="false" title="Side by side (Ctrl+Shift+S)" aria-label="Side by side"><svg viewBox="0 0 20 20"><path d="M2 3.5h16v13H2ZM10 4v12"/></svg></button>
   <button id="tile" data-action="tile" title="Tile all panels (Ctrl+Shift+T)" aria-label="Tile panels"><svg><use href="#layout"/></svg></button>
   <button id="stage" data-action="stage" title="Stage selected panel (Ctrl+Shift+F)" aria-label="Stage"><svg><use href="#expand"/></svg></button>
@@ -650,6 +707,176 @@ function recoveryOptions(state, head, list, actions) {
   key(actions,canChange ? 'Cancel':'Close','cancel').focus();
   if (canChange) key(actions,enabled ? 'Turn off and clear':'Turn on',enabled ? 'recovery-off':'recovery-on','primary');
 }
+// The only inputs to the local library are names and addresses. Links,
+// icons and previews never trigger a network request while browsing it.
+function bookmarkArt(parent) {
+  add(parent,'div').innerHTML = `<svg class="art" viewBox="0 0 164 111" aria-hidden="true">
+    <ellipse cx="82" cy="55" rx="82" ry="26" transform="rotate(-20 82 55)" stroke-dasharray="2 4"/>
+    <circle cx="82" cy="55" r="49" opacity=".6"/>
+    <path d="M1 55H163M82 0V110" opacity=".5" stroke-dasharray="2 4"/>
+    <path d="M60 24H104V87L82 73 60 87Z" stroke="var(--ink)" fill="var(--field)" stroke-width="1.5"/>
+    <path d="M69 39H95M69 47H88" stroke="var(--ink)"/>
+    <path d="M6 83C28 83 35 75 60 69M104 42C125 34 140 28 158 27" stroke="var(--accent)" stroke-width="1.6"/>
+    <circle cx="133" cy="32" r="4.5" fill="var(--accent)" stroke="none"/>
+  </svg>`;
+}
+function bookmarkReview(state, head, list, actions) {
+  const [name,url] = state.bookmark, removing = state.overlay==='remove-bookmark';
+  add(head,'h2',removing ? 'Remove bookmark?' : name ? 'Edit bookmark' : 'Bookmark this page');
+  add(head,'p',removing ? 'The page will stay open in any panel where you’re reading it.' :
+    state.profile ? 'Save the name and address in ' + state.profile + ' on this computer.' :
+      'Temporary bookmarks disappear when you quit Photon.');
+  list.classList.add('profiles','bookmark-review');
+  const about = add(list,'section'), editor = add(list,'section');
+  bookmarkArt(about);
+  const host = url.split(/[/?#]/)[2];
+  add(about,'h3',host);
+  add(about,'div',url,'bookmark-url');
+  add(actions,'span',state.profile || 'Temporary','info');
+  if (removing) {
+    add(editor,'h3',name);
+    add(editor,'p',state.profile ? 'This removes the bookmark from ' + state.profile + '.' :
+      'This removes the bookmark from this window.');
+    key(actions,'Cancel','cancel').focus();
+    key(actions,'Remove bookmark','delete-bookmark','primary');
+    return;
+  }
+  const label = add(editor,'label','Bookmark name');
+  const input = add(editor,'input');
+  input.id = label.htmlFor = 'bookmark-name';
+  input.autocomplete = 'off';
+  input.maxLength = 160;
+  // Suggest a local name without reading the website or including its query.
+  const suggestion = title(url);
+  input.value = name || (new TextEncoder().encode(suggestion).length<=160 ? suggestion : host.slice(0,160));
+  add(editor,'p',state.profile ? 'Names and addresses are stored in plain text. Check the address for private information.' :
+    'To keep bookmarks across launches, choose a named profile before browsing.','detail');
+  if (name) key(actions,'Remove…','remove-bookmark');
+  key(actions,'Cancel','cancel');
+  const save = key(actions,'Save bookmark',() => send('save-bookmark ' + input.value.trim()),'primary');
+  const size = add(editor,'p','','detail');
+  input.setAttribute('aria-describedby','bookmark-size');
+  size.id = 'bookmark-size';
+  input.oninput = () => {
+    const bytes = new TextEncoder().encode(input.value.trim()).length;
+    size.textContent = bytes + ' of 160 bytes';
+    size.classList.toggle('unavailable',bytes>160);
+    save.disabled = !bytes || bytes>160;
+  };
+  input.oninput();
+  input.onkeydown = event => {
+    if (event.key==='Enter' && !event.isComposing) { event.preventDefault(); save.click() }
+  };
+  input.focus();
+  input.select();
+}
+let bookmarkFilter = '';
+function bookmarkLibrary(state, head, list, actions) {
+  head.classList.add('bookmark-head');
+  const heading = add(head,'h2');
+  heading.innerHTML = '<svg aria-hidden="true"><use href="#ribbon"/></svg>Bookmarks';
+  add(head,'span',state.profile || 'Temporary','owner');
+  const search = add(head,'label','','search');
+  search.innerHTML = '<svg aria-hidden="true"><use href="#glass"/></svg>';
+  const filter = add(search,'input');
+  filter.placeholder = 'Search by name or address';
+  filter.setAttribute('aria-label',filter.placeholder);
+  filter.autocomplete = 'off';
+  filter.spellcheck = false;
+  filter.value = bookmarkFilter;
+  key(head,'Done','cancel');
+  list.classList.add('library');
+  const results = add(list,'div','','results');
+  const detail = add(list,'section','','selection');
+  const status = add(actions,'span','','info');
+  status.setAttribute('role','status');
+  add(actions,'span','','hint').innerHTML =
+    '<kbd>↑ ↓</kbd> Select <kbd>Enter</kbd> Open <kbd>Shift + Enter</kbd> New panel';
+  let selected, matches;
+  function select(entry) {
+    if (entry===selected) return;
+    if (selected) {
+      selected.button.classList.remove('match');
+      selected.button.tabIndex = -1;
+      selected.button.setAttribute('aria-pressed','false');
+    }
+    selected = entry;
+    detail.replaceChildren();
+    bookmarkArt(detail);
+    if (!entry) {
+      const empty = !state.bookmarks.length;
+      add(detail,'h3',empty ? 'No bookmarks yet' : 'No matching bookmarks');
+      add(detail,'p',empty ? 'Press Ctrl+D on a web page to save it here.' : 'Try another name or part of the address.');
+      return;
+    }
+    const {index,button,name,url} = entry;
+    button.classList.add('match');
+    button.tabIndex = 0;
+    button.setAttribute('aria-pressed','true');
+    detail.scrollTop = 0;
+    add(detail,'h3',name);
+    add(detail,'div',url,'bookmark-url');
+    const choices = add(detail,'div','','choices');
+    key(choices,'Open','visit-bookmark ' + index,'primary');
+    key(choices,'Open in new panel','panel-bookmark ' + index);
+    const manage = add(detail,'div','','manage');
+    key(manage,'','edit-bookmark ' + index).innerHTML = '<svg aria-hidden="true"><use href="#pen"/></svg>Edit';
+    key(manage,'','remove-bookmark ' + index).innerHTML = '<svg aria-hidden="true"><use href="#cross"/></svg>Remove…';
+  }
+  function draw() {
+    bookmarkFilter = filter.value;
+    const terms = bookmarkFilter.trim().toLowerCase().split(/\s+/);
+    results.replaceChildren();
+    matches = [];
+    selected = null;
+    state.bookmarks.forEach(([name,url],index) => {
+      const text = (name + ' ' + url).toLowerCase();
+      if (!terms.every(term => text.includes(term))) return;
+      const button = key(results,'',event => {
+        if (event.shiftKey) send('panel-bookmark ' + index);
+        else button.focus();
+      });
+      button.tabIndex = -1;
+      button.setAttribute('aria-pressed','false');
+      button.ondblclick = event => { if (!event.shiftKey) send('visit-bookmark ' + index) };
+      button.title = 'Double-click to open · ' + url;
+      add(button,'span',[...name][0].toUpperCase(),'initial').setAttribute('aria-hidden','true');
+      const textBox = add(button,'span','','text');
+      add(textBox,'span',name,'long');
+      add(textBox,'span',url,'long address');
+      add(button,'span').innerHTML = '<svg aria-hidden="true"><use href="#arrow"/></svg>';
+      const entry = {index,name,url,button};
+      button.onfocus = () => select(entry);
+      matches.push(entry);
+    });
+    list.classList.toggle('blank',!matches.length);
+    results.hidden = !matches.length;
+    results.scrollTop = 0;
+    status.textContent = count(matches.length,'bookmark') + (state.profile ? '' : '  ·  Kept until you quit');
+    select(matches[0]);
+  }
+  function navigate(event) {
+    if (!selected || event.isComposing) return;
+    const typing = event.target===filter;
+    const i = matches.indexOf(selected);
+    if (event.key==='Enter') {
+      send((event.shiftKey ? 'panel-bookmark ' : 'visit-bookmark ') + selected.index);
+    } else if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+      const step = event.key==='ArrowDown' ? 1 : -1;
+      const next = typing ? (step===1 ? 0 : matches.length-1) : (i+step+matches.length)%matches.length;
+      matches[next].button.focus();
+    } else if (!typing && event.key==='Delete') {
+      send('remove-bookmark ' + selected.index);
+    } else if (!typing && event.key==='F2') {
+      send('edit-bookmark ' + selected.index);
+    } else return;
+    event.preventDefault();
+  }
+  filter.oninput = draw;
+  filter.onkeydown = results.onkeydown = navigate;
+  draw();
+  filter.focus();
+}
 function websiteProfiles(state, head, list, actions) {
   const creating = state.overlay==='create-profile', removing = state.overlay==='remove-profile';
   const clearing = removing || state.overlay==='clear-profile';
@@ -676,15 +903,15 @@ function websiteProfiles(state, head, list, actions) {
   add(actions,'span',clearing ? 'Only this profile is affected.' : creating ? 'Stored on this computer' :
     count(state.profiles.length,'saved profile'),'info');
   if (removing) {
-    add(content,'h3','Session recovery will also be deleted');
-    add(content,'p','You will lose any workspaces kept only in this profile’s recovery copy. Your other profiles and files you saved yourself will stay in place.');
+    add(content,'h3','Bookmarks and recovery will also be deleted');
+    add(content,'p','You will lose this profile’s bookmarks and any workspaces kept only in its recovery copy. Your other profiles and files you saved yourself will stay in place.');
     key(actions,'Cancel','cancel').focus();
     key(actions,'Remove profile','remove-confirmed','primary');
     return;
   }
   if (clearing) {
     add(content,'h3','What stays');
-    add(content,'p','Your profile, its session recovery copy and any workspaces you saved will stay in place.');
+    add(content,'p','Your profile, bookmarks, session recovery copy and any workspaces you saved will stay in place.');
     add(content,'p','Close all windows using this profile before clearing its data.','detail');
     key(actions,'Cancel','cancel').focus();
     key(actions,'Clear site data','clear-sites','primary');
@@ -829,11 +1056,15 @@ function overlay(state) {
   el('strip').inert = !!state.overlay && !browse;
   if (!state.overlay) {
     if (overlayKey) area.replaceChildren();
+    bookmarkFilter = '';
     refreshMaps = null;
     overlayKey = '';
     return;
   }
-  const id = JSON.stringify([state.overlay,state.desk,state.tabs,state.preview,state.recovery,state.profiles,state.clearing,state.profile]);
+  // Background recovery and page updates must not discard a name being
+  // edited. Only a change to the reviewed bookmark should replace it.
+  const id = state.bookmark || state.bookmarks ? JSON.stringify([state.overlay,state.profile,state.bookmark]) :
+    JSON.stringify([state.overlay,state.desk,state.tabs,state.preview,state.recovery,state.profiles,state.clearing,state.profile]);
   if (browse && el('filter')) {
     refreshMaps(state);
   } else if (id !== overlayKey) {
@@ -846,6 +1077,13 @@ function overlay(state) {
     note.setAttribute('role','status');
     const actions = add(area,'div','','actions');
     if (browse) overview(state,head,list,actions);
+    else if (state.overlay==='bookmark-error') {
+      add(head,'h2','Bookmarks unavailable');
+      add(list,'p',state.note);
+      add(actions,'span','','info');
+      key(actions,'Close','cancel').focus();
+    } else if (state.bookmarks) bookmarkLibrary(state,head,list,actions);
+    else if (state.bookmark) bookmarkReview(state,head,list,actions);
     else if (state.profiles) websiteProfiles(state,head,list,actions);
     else if (state.overlay==='recovery') recoveryOptions(state,head,list,actions);
     else if (state.overlay==='confirm-close') {
@@ -858,7 +1096,8 @@ function overlay(state) {
     } else review(state,head,list,actions);
   }
   overlayKey = id;
-  el('feedback').textContent = state.overlay==='recovery' ? state.recoveryIssue : state.note;
+  el('feedback').textContent = state.overlay==='bookmark-error' ? '' :
+    state.overlay==='recovery' ? state.recoveryIssue : state.note;
 }
 // Search the local model. The schematic never samples website content.
 let refreshMaps;
@@ -1007,6 +1246,11 @@ function desktop(state) {
   el('back').disabled = !state.back;
   el('forward').disabled = !state.forward;
   el('home').disabled = !url;
+  const bookmark = el('bookmark');
+  bookmark.disabled = !state.canBookmark;
+  bookmark.setAttribute('aria-pressed',String(!!state.bookmarked));
+  bookmark.title = (state.bookmarked ? 'Edit bookmark' : 'Bookmark this page') + ' (Ctrl+D)';
+  bookmark.setAttribute('aria-label',bookmark.title);
   el('reload').disabled = !url;
   el('reload').hidden = busy;
   el('stop').hidden = !busy;

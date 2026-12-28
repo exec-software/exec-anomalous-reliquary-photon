@@ -22,6 +22,7 @@ import photon.restart
 import photon.recovery
 import photon.profiles
 import photon.profile_menu
+import photon.bookmark_menu
 
 struct shell
   host: nil.std.ui::Window
@@ -119,6 +120,9 @@ end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if command == "bookmark" or command == "bookmarks" or bookmark_sheet(desk) then
+    return manage_bookmarks(desk, command)
+  end if
   if command == "profiles" or profile_sheet(desk) then
     return manage_profiles(ui.recovery, desk, command)
   end if
@@ -295,12 +299,12 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
   let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Website profiles…", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
     "New panel", "Close panel", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
-    "Side by side", "Stage", "Return to desktop", "Tile panels"]
+    "Side by side", "Stage", "Return to desktop", "Tile panels", "Bookmark this page…", "Show bookmarks"]
   let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Alt+P", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
     "Ctrl+T", "Ctrl+W", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
-    "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T"]
+    "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T", "Ctrl+D", "Ctrl+B"]
   let actions = ["load", "save", "export", "recovery", "profiles", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
-    "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile"]
+    "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
   let mut i = 0
   while i < 10
     titles.push("Workspace " + Convert.i32_to_text(i + 1))
@@ -308,8 +312,8 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     actions.push("index " + Convert.i32_to_text(i))
     i = i + 1
   end while
-  let menus = ["Session", "Workspace", "Panel", "Go to"]
-  let counts = [6, 5, 11, 10]
+  let menus = ["Session", "Workspace", "Panel", "Bookmarks", "Go to"]
+  let counts = [6, 5, 11, 2, 10]
   i = 0
   let mut group = 0
   for label in menus

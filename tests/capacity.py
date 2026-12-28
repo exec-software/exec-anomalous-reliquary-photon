@@ -116,6 +116,13 @@ def exercise(edition, command, server):
                 if index % 4 == 0:
                     print(f"Photon {edition} loaded and clicked {index} panels", flush=True)
 
+            # A bookmark opened beside the last panel must also respect
+            # the global limit. Any fallback visit resets that page and
+            # sends a request before the grid check.
+            xdo("key", "ctrl+d", "sleep", "1.3", "key", "Return", "sleep", "1.3",
+                "key", "ctrl+b", "sleep", "1.3", "key", "shift+Return", "sleep", "0.7",
+                "key", "Escape", "sleep", "1.3")
+
             # An extra blank panel would change the grid, losing the expected
             # hit targets. Verify the original DOM of every page, in order.
             xdo("key", "ctrl+t", "sleep", "0.4", "key", "ctrl+shift+t", "sleep", "1.25")
