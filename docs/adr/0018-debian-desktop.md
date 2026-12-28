@@ -1,6 +1,6 @@
 # 0018 · Package and update the Linux desktop browser
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -38,8 +38,12 @@ website or session data. Close Photon before switching builds.
 
 ## Verification
 
-Compare the packaged files with the portable layout. Check metadata,
-dependency floors, checksums, launcher and icon. Use a disposable home
-to exercise first install, upgrade, refusal and rollback. Launch the menu
-entry on a private display, open a loopback page and quit. Exercise the
-Djinn checks and the packaged browser without touching a live profile.
+Follow the [Debian build steps](../../readme.md#debian-builds-and-updates).
+The [package test](../../tests/debian.py) checks metadata, dependencies,
+checksums, launcher and icon. Its GUI mode installs the package in a
+disposable home, launches the desktop entry, checks the native process,
+renders a loopback page and quits. The [installer test](../../tests/install_user.py)
+covers interruption, foreign entries, a missing library, corruption,
+version ordering, rollback and preservation of user files. Run Djinn
+check and test separately. Compare the extracted payload with the
+portable build and verify the prior package can be upgraded.

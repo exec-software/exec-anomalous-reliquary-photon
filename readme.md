@@ -22,9 +22,11 @@ choose their own colors.
 
 ## Run the Linux package
 
-Extract the whole directory on x86-64 Linux with GTK 4 and WebKitGTK 6.0
-installed. Run `./photon` in the extracted directory from a graphical
-session. No SDK is needed to run a packaged copy.
+On x86-64 Linux, launch an installed copy from **Applications → Photon**
+or run `photon`. For the portable package, extract the whole directory
+and run `./photon` inside it. Both use the system GTK 4 and WebKitGTK
+6.0 libraries. Neither needs the SDK at runtime. See
+[Debian builds and updates](#debian-builds-and-updates) to install a local build.
 
 | Command | Shortcut |
 | --- | --- |
@@ -234,6 +236,53 @@ path. Djinn rejects a manual link at the runtime root.
 The Linux package requires a new directory. Keep its launcher, libraries,
 data files and notices together.
 
+### Debian builds and updates
+
+On amd64 Debian or Ubuntu, install `dpkg-dev` and `desktop-file-utils`
+alongside the build tools above. From the checkout, choose a new file
+for each build. The first command packages the portable Djinn build.
+The second checks the package and launches it on a disposable Xvfb
+desktop with `gtk-launch` from `libgtk-3-bin`.
+
+```sh
+./photon deb ../photon.deb
+python3 -B tests/debian.py ../photon.deb --gui
+python3 -B tests/install_user.py ../photon.deb
+```
+
+Choose **one** installation method. For per-user development, quit
+Photon and run the following command from this checkout as your usual
+user. Use only trusted builds. A package checksum detects damage and
+does not identify the publisher.
+
+```sh
+./photon install-user ../photon.deb
+```
+
+Photon appears in Applications. The command is `~/.local/bin/photon`.
+This registers Photon as a browser choice and leaves your default alone.
+The installer checks system libraries and gives Photon its own dpkg
+database under `~/.local/opt/anomalous-photon`. APT manages the system
+libraries. It has no record of this per-user copy.
+
+Use the same command with a newer build to update. Each successful update
+prints a `./photon rollback-user` command with the exact retained directory.
+Quit Photon before running it. The two builds switch places, including
+their package databases. Bookmarks, profiles, downloads and recovery
+files stay in place. Keep the directories you want to switch back to under
+`~/.local/opt/.anomalous-photon.previous-*`. Each one costs a full copy.
+
+For a system-wide install on a machine without a per-user copy,
+use `sudo apt install ../photon.deb`. APT handles upgrades and removal
+of the `anomalous-photon` package. Build on a compatible distribution.
+Library package names and versions come from the build host.
+
+A local package version such as `1.0~rc1+local20261228120000-1` identifies
+a build of `v1-rc.1`. The timestamp is UTC, based on `SOURCE_DATE_EPOCH`
+when supplied. Give successive builds increasing timestamps. For
+distribution, use neutral checkout and SDK directories. The pinned
+compiler embeds absolute source paths.
+
 ### Source archive
 
 Run `.execute/djinn.an package` in Git to archive the selected, staged
@@ -293,7 +342,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Workspace navigation](docs/adr/0013-workspace-navigation.md) ·
 [Session recovery](docs/adr/0014-session-recovery.md) ·
 [Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) ·
-[Downloads](docs/adr/0017-approved-downloads.md) · [Contributing](seed.md)
+[Downloads](docs/adr/0017-approved-downloads.md) · [Debian packaging](docs/adr/0018-debian-desktop.md) ·
+[Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

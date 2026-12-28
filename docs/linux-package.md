@@ -1,12 +1,15 @@
 # Photon for Linux
 
 This is a pre-alpha x86-64 build of the [Photon web browser](https://github.com/exec-software/exec-anomalous-reliquary-photon).
-It uses the system GTK 4 and WebKitGTK 6.0 libraries. Keep the extracted
-directory together. Launch from a graphical session with the following command.
+It uses the system GTK 4 and WebKitGTK 6.0 libraries. For an installed
+copy, choose **Photon** in Applications or run `photon`. For the portable
+build, keep the extracted directory together and run `./photon` there.
+Use `photon` in place of `./photon` in this guide for an installed copy.
 
-```sh
-./photon
-```
+Close Photon before changing builds. A per-user update prints a command
+for switching back. That command restores the browser program and leaves
+all your data in place. See the
+[installation and update guide](https://github.com/exec-software/exec-anomalous-reliquary-photon#debian-builds-and-updates).
 
 Photon opens on a dark desktop. The half-circle button switches to light.
 Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
