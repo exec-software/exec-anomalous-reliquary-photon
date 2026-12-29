@@ -40,9 +40,9 @@ second simultaneous download needs a different panel.
 The [Debian desktop package](adr/0018-debian-desktop.md) uses the same
 Djinn build as the portable directory. Test the [menu launch](../tests/debian.py)
 and [per-user upgrade and rollback](../tests/install_user.py) in a disposable
-home before replacing a daily installation. The pinned NIL compiler
-retains absolute source paths in the native executable. Use neutral build
-paths for distribution until NIL supplies and verifies path remapping.
+home before replacing a daily installation. [Portable source labels](adr/0019-portable-source-paths.md)
+are being qualified against the Linux browser and its provider. Require
+a clean payload when packaging directly from a home directory.
 
 ## Linux development build
 
