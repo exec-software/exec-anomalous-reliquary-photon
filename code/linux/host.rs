@@ -5,6 +5,7 @@
 //! window and input file. A fresh, single-threaded executable processes
 //! document bytes. The broker bounds the transport before Ny decodes it.
 
+mod panels;
 mod sandbox;
 mod transport;
 
@@ -61,6 +62,47 @@ fn launch(length: usize, scripts: &str) -> io::Result<(Worker, UnixStream)> {
     Ok((Worker(child), host))
 }
 
+// The standalone preview and every panel use the same admission, budgets
+// and transport. The first deadline covers process startup and preparation.
+struct Renderer {
+    worker: Worker,
+    peer: UnixStream,
+    active: Duration,
+    output: usize,
+}
+
+impl Renderer {
+    fn new(length: usize, scripts: &str) -> io::Result<Self> {
+        let (worker, peer) = launch(length, scripts)?;
+        Ok(Self {
+            worker,
+            peer,
+            active: ACTIVE,
+            output: OUTPUT,
+        })
+    }
+
+    fn prepare(&mut self, source: &[u8], start: Instant) -> io::Result<()> {
+        let deadline = start + REQUEST;
+        if receive(&mut self.peer, deadline, 2)? != b"R1\n" {
+            return Err(invalid());
+        }
+        send(&mut self.peer, deadline, source)
+    }
+
+    fn frame(&mut self, width: &[u8], start: Instant) -> io::Result<Vec<u8>> {
+        let deadline = start + self.active.min(REQUEST);
+        send(&mut self.peer, deadline, width)?;
+        let line = receive(&mut self.peer, deadline, FRAME)?;
+        self.active = self
+            .active
+            .checked_sub(start.elapsed())
+            .ok_or_else(invalid)?;
+        self.output = self.output.checked_sub(line.len()).ok_or_else(invalid)?;
+        Ok(line)
+    }
+}
+
 fn serve(host: UnixStream) -> io::Result<Vec<u8>> {
     let mut input = BufReader::new(host);
     let mut header = String::new();
@@ -81,15 +123,9 @@ fn serve(host: UnixStream) -> io::Result<Vec<u8>> {
     input.read_exact(&mut source[..length])?;
     source[length] = b'\n';
 
-    let mut active = ACTIVE;
-    let mut output = OUTPUT;
     let mut start = Instant::now();
-    let (worker, mut peer) = launch(length, scripts)?;
-    let deadline = start + REQUEST;
-    if receive(&mut peer, deadline, 2)? != b"R1\n" {
-        return Err(invalid());
-    }
-    send(&mut peer, deadline, &source)?;
+    let mut renderer = Renderer::new(length, scripts)?;
+    renderer.prepare(&source, start)?;
 
     let mut width = String::new();
     loop {
@@ -100,16 +136,12 @@ fn serve(host: UnixStream) -> io::Result<Vec<u8>> {
         if width.len() > 5 {
             return Err(invalid());
         }
-        let deadline = start + active.min(REQUEST);
-        send(&mut peer, deadline, width.as_bytes())?;
-        let line = receive(&mut peer, deadline, FRAME)?;
-        active = active.checked_sub(start.elapsed()).ok_or_else(invalid)?;
-        output = output.checked_sub(line.len()).ok_or_else(invalid)?;
+        let line = renderer.frame(width.as_bytes(), start)?;
         input.get_mut().write_all(&line)?;
         if *mode == "render" {
             // Only the trusted Ny painter can write to this endpoint. A
             // worker response can never be forwarded to the user's file.
-            drop(worker);
+            drop(renderer);
             let mut svg = Vec::new();
             input.take(2_097_153).read_to_end(&mut svg)?;
             if svg.len() > 2_097_152 {
@@ -130,7 +162,7 @@ fn enter_ny(args: &mut [*mut c_char]) -> i32 {
     unsafe { ny_entry((args.len() - 1) as i32, args.as_mut_ptr()) }
 }
 
-fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
+fn reserve_stdio() -> io::Result<()> {
     // Desktop launchers may leave any of descriptors 0–2 closed. Reserve
     // all three before allocating sockets so dup2 cannot replace a peer.
     loop {
@@ -143,6 +175,11 @@ fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
         }
         let _ = null.into_raw_fd();
     }
+    Ok(())
+}
+
+fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
+    reserve_stdio()?;
     let mut output = File::from(io::stdout().as_fd().try_clone_to_owned()?);
     let (channel, host) = UnixStream::pair()?;
     // This command is a dedicated process. Reserve stdin and stdout for
@@ -162,11 +199,29 @@ fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
     Ok(status)
 }
 
-#[cfg(not(test))]
-#[no_mangle]
+#[cfg_attr(not(test), no_mangle)]
 pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
     let mut args = std::slice::from_raw_parts(argv, argc as usize + 1).to_vec();
-    if argc == 5 && CStr::from_ptr(args[1]).to_bytes() == b"--worker" {
+    let role = if argc > 1 {
+        CStr::from_ptr(args[1]).to_bytes()
+    } else {
+        b""
+    };
+    if role == b"--panels" {
+        use std::os::unix::ffi::OsStrExt;
+        let fields: Vec<_> = args[2..argc as usize]
+            .iter()
+            .map(|&arg| std::ffi::OsStr::from_bytes(CStr::from_ptr(arg).to_bytes()))
+            .collect();
+        if panels::enter(&fields).is_err() {
+            eprintln!("Photon — could not launch the document workspace.");
+        }
+        return 1;
+    }
+    if role == b"--panel-broker" && argc == 3 {
+        return i32::from(panels::run(CStr::from_ptr(args[2]).to_bytes()).is_err());
+    }
+    if argc == 5 && role == b"--worker" {
         let parent = CStr::from_ptr(args[4]).to_bytes();
         // PR_SET_PDEATHSIG, plus a post-registration check for a lost parent.
         if prctl(1, 9usize, 0usize, 0usize, 0usize) != 0

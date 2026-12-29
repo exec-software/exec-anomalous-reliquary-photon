@@ -5,8 +5,13 @@ set -eu
 root=$(dirname "$(readlink -f "$0")")
 case ${1:-} in
   render|preview) exec "$root/lib/engine" "$@" ;;
-  -h|--help) echo 'Usage: photon [--profile NAME | --temporary] [--confirm] [ADDRESS] | render|preview [--scripts] [--width N] FILE'; exit ;;
+  -h|--help) echo 'Usage: photon [--profile NAME | --temporary] [--confirm] [ADDRESS] | panel [--scripts] FILE | render|preview [--scripts] [--width N] FILE'; exit ;;
   --version) cat "$root/version"; exit ;;
 esac
 export GTK_THEME=${GTK_THEME:-Adwaita:dark}
+if [ "${1:-}" = panel ]; then
+  shift
+  exec "$root/lib/engine" --panels "$root/lib/photon" "$root/lib/libnilwebview.so" \
+    "$root/share/photon.nildata" "$root/share/field.html" "$@"
+fi
 exec "$root/lib/photon" "$root/lib/libnilwebview.so" "$root/share/photon.nildata" "$root/share/field.html" "$@"

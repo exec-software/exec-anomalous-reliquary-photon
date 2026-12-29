@@ -4,6 +4,7 @@
 module photon.session
 
 import nil.std.core
+import photon.document
 import nil.std.text
 import nil.std.nildata
 import nil.std.ui
@@ -34,6 +35,7 @@ pub struct page
   face: local_view
   slot: Widget
   view: Option<html_control>
+  local_doc: Option<panel_document>
   confirm: bool
   log: history_state
   # Keep the last committed document separate from a typed URL. WebKit can
@@ -99,6 +101,8 @@ end struct
 
 pub struct session
   provider: text
+  local_files: bool
+  document_serial: i64
   confirm: bool
   identity: website_identity
   marks: bookmark_control
@@ -131,7 +135,7 @@ end struct
 
 pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
   return session {
-    provider: provider, confirm: confirm, root: root, pages: [], layout: new_desktop(),
+    provider: provider, local_files: false, document_serial: 0, confirm: confirm, root: root, pages: [], layout: new_desktop(),
     identity: website_identity {
       name: "", directory: "", names: [], startup: false, choosing: false, active: Option.None, editing: Option.None, visited: false
     },
@@ -154,7 +158,7 @@ end fn
 fn clean_panel(desk: session, id: i32, frame: Widget, stack: Widget, face: local_view, slot: Widget) -> page
   return page {
     id: id, frame: frame, stack: stack, face: face, slot: slot,
-    view: Option.None, log: new_history(), confirm: desk.confirm, uri: "", target: "",
+    view: Option.None, local_doc: Option.None, log: new_history(), confirm: desk.confirm, uri: "", target: "",
     queued: "", engine: false, accepts_files: false, accepts_links: false, link: no_link(), home: 0, loading: false, committed: false,
     busy: false, problem: "", request: "", warning: ""
   }
@@ -205,7 +209,16 @@ fn drain_files(desk: session, tab: page) -> text
   return ""
 end fn
 
+fn forget_document(tab: page)
+  if tab.local_doc.is_some() then
+    stop_document(tab.local_doc.unwrap())
+    tab.local_doc = Option.None
+    tab.busy = false
+  end if
+end fn
+
 fn release(desk: session, tab: page) -> text
+  forget_document(tab)
   if tab.accepts_files then
     let drained = drain_files(desk, tab)
     retire_downloads(desk.downloads, tab.view.unwrap().surface.handle)
@@ -529,6 +542,7 @@ fn display(desk: session, tab: page) -> text
 end fn
 
 fn navigate_to(desk: session, tab: page, address: text) -> text
+  forget_document(tab)
   tab.link = no_link()
   if tab.confirm then
     let added = visit(tab.log, address)
@@ -683,6 +697,89 @@ pub fn manage_recent(desk: session, command: text) -> text
   return ""
 end fn
 
+# Render identities are separate from panel IDs. A restore may reuse a
+# panel number, but cannot inherit a late reply or local file access.
+fn attach_document(desk: session, tab: page, source: text, scripts: bool)
+  if desk.document_serial == 9223372036854775807 then
+    desk.note = "No document IDs remain. Open a new window."
+    return
+  end if
+  forget_document(tab)
+  desk.document_serial = desk.document_serial + 1
+  tab.local_doc = Option.Some(new_document(source, scripts, desk.document_serial))
+  tab.warning = ""
+  tab.busy = true
+  desk.focus = false
+  invalidate(desk)
+end fn
+
+pub fn open_document(desk: session, source: text, scripts: bool, first: bool) -> text
+  if not desk.local_files or desk.overlay != "" then return "" end if
+  if not first then
+    let before = desk.layout.next_panel
+    let issue = arrange(desk, "new")
+    if issue != "" or before == desk.layout.next_panel then return issue end if
+  end if
+  let chosen = find_page(desk, front(desk.layout))
+  if chosen.is_none() then return "The document panel is missing." end if
+  let tab = chosen.unwrap()
+  if tab.view.is_some() or tab.local_doc.is_some() or address_of(tab) != "" then
+    return "Expected a fresh document panel."
+  end if
+  attach_document(desk, tab, source, scripts)
+  return ""
+end fn
+
+pub fn has_documents(desk: session) -> bool
+  for tab in desk.pages
+    if tab.local_doc.is_some() then return true end if
+  end for
+  return false
+end fn
+
+pub fn panel_response(desk: session, line: text)
+  let split_at = index_of(line, " ") as i32
+  if split_at < 1 or split_at > 19 then return end if
+  let serial = line.substr(0, split_at)
+  let rest = line.substr(split_at + 1, line.len() - split_at - 1)
+  let at = index_of(rest, " ") as i32
+  if at < 1 or at > 4 then return end if
+  let width = Convert.try_to_i64(rest.substr(0, at)).unwrap_or(-1)
+  if width < 160 or width > 2048 then return end if
+  for tab in desk.pages
+    if tab.local_doc.is_some() and tab.local_doc.unwrap().serial == serial then
+      let doc = tab.local_doc.unwrap()
+      if accept_frame(doc, serial, width as i32, rest.substr(at + 1, rest.len() - at - 1)) then
+        if doc.status == "failed" then stop_document(doc) end if
+        tab.busy = false
+        desk.dirty = true
+      end if
+      return
+    end if
+  end for
+end fn
+
+pub fn poll_documents(desk: session)
+  if not desk.local_files or not has_documents(desk) then return end if
+  # Each poll reads at most one completed response. The broker never waits
+  # for a worker to finish a layout before replying to this command.
+  let reply = poll_document_channel()
+  if reply.is_some() then
+    if reply.unwrap() != "-" then panel_response(desk, reply.unwrap()) end if
+    return
+  end if
+  desk.local_files = false
+  desk.note = "The local engine stopped. Open a new window to restart it."
+  desk.dirty = true
+  for tab in desk.pages
+    if tab.local_doc.is_some() then
+      tab.local_doc.unwrap().width = 0
+      stop_document(tab.local_doc.unwrap())
+      tab.busy = false
+    end if
+  end for
+end fn
+
 pub fn dispatch(desk: session, command: text) -> text
   if desk.quit or command == "" then return "" end if
   desk.dirty = true
@@ -831,6 +928,20 @@ pub fn dispatch(desk: session, command: text) -> text
   let active = find_page(desk, front(d))
   if active.is_none() then return "" end if
   let tab = active.unwrap()
+  if tab.local_doc.is_some() then
+    let doc = tab.local_doc.unwrap()
+    if command == "reload" then
+      if desk.local_files then attach_document(desk, tab, doc.source, doc.scripts)
+      else desk.note = "Open a new window to restart the local engine." end if
+      return ""
+    else if command == "stop" then
+      stop_document(doc)
+      tab.busy = false
+      return ""
+    else if command == "back" or command == "forward" then
+      return ""
+    end if
+  end if
   if not tab.confirm then
     if command == "back" or command == "forward" or command == "home" or command == "reload" or command == "stop" then
       return engine_action(desk, tab, command)

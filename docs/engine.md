@@ -2,8 +2,9 @@
 
 Photon can render a local document in its own process using Ny and the
 NIL Framework. The same display list drives a native window and a static
-SVG. Neither path loads the WebView provider. Regular browsing still uses
-WebKitGTK.
+SVG. Both standalone paths run independently of WebView. A third path
+draws that list in a workspace panel. The trusted controls and regular
+websites still use WebKitGTK.
 
 **Use trusted local files only.** The native Linux engine confines document
 processing to a disposable worker. It is experimental and has no site
@@ -38,6 +39,34 @@ NIL's X11/EGL canvas. DejaVu Sans regular and bold provide the reference
 metrics. The canvas falls back to its default font if they are missing.
 The headless `render` command needs no display. It sends one complete SVG
 to standard output. Errors go to standard error with a nonzero exit.
+
+## Workspace panels
+
+With the full Linux dependencies installed, try
+`./photon panel --scripts examples/spectrum.html`. The portable package
+includes the same example at `./photon panel --scripts spectrum.html`.
+Omit `--scripts` to see the original wavelength instead of the calculation.
+Only the initial document gets this permission.
+
+**Open HTML** or **Ctrl+Alt+O** adds a trusted local file with scripts off.
+Use **Ctrl+T** to open a web panel and **Ctrl+Shift+S** to pair the two.
+Resize a panel to reflow its page. Press **Ctrl+E** and search for
+“local” to find documents across workspaces.
+
+The shell reads a regular file of up to 64 KiB once. **Restart** or
+**Ctrl+R** starts a fresh worker from that copy, even if the file changes.
+To see an edit, open the file again. Home, navigating to a site, closing
+the panel or replacing the session discards the copy. A saved layout
+keeps its position as a Start page. The file path, its contents and
+script permission stay out of the session.
+
+The [broker](../code/linux/panels.rs) supervises a worker per document.
+The [shell](../code/photon/document.ny) checks the generation, viewport
+and drawing operations. The trusted [Lambda controls](../code/field.html)
+draw the visible part on a canvas using solid rectangles and literal
+text. The WebView never loads the local document. If a worker exits or
+a reflow times out, only its panel needs restarting. If the broker itself
+exits, web panels keep working and local documents need a new window.
 
 ## Follow a document
 
@@ -142,6 +171,9 @@ checks. For real pixel, resize, scrolling and exit checks, run
 `python3 -B tests/engine_preview.py` with Pillow, Xvfb, xauth and xdotool
 installed. Run `python3 -B tests/engine_worker.py` to check the actual
 worker limits, forced exit, stalled reflow, cleanup and a fresh preview.
-All three Python tests accept `--package DIR` for an extracted portable
-build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md) and
+Use `python3 -B tests/document_panels.py` for the native workspace,
+script permission, resize and recovery next to a live loopback page.
+All four Python tests accept `--package DIR` for an extracted portable
+build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
+[ADR 0025](adr/0025-local-document-panels.md) and
 [the integration gates](roadmap.md#photon-page-engine).

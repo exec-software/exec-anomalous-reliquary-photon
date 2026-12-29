@@ -52,10 +52,22 @@ build_photon() {
   rm -rf -- "$stage"
   rm -f "$out/inputs"
   if ! "$NIL_SDK/nilbuild" build --project nil.project.nildata --sdk "$NIL_SDK" \
-      --target all --no-bundle >"$out/compile.log" 2>&1; then
+      --target vm --no-bundle >"$out/compile.log" 2>&1; then
     cat "$out/compile.log" >&2
     exit 1
   fi
+  # The constructor makes only the opt-in panel transport private before
+  # GTK can start children. Normal browser launches keep their standard I/O.
+  (
+    set -e
+    local dir
+    dir=$(mktemp -d "$out/.link.XXXXXXXX")
+    trap 'rm -rf -- "$dir"' EXIT
+    "$NIL_SDK/nilassembler" -o "$dir/app.o" "$out/photon.nil"
+    rustc --edition 2021 --emit=obj -C panic=abort -O -D warnings code/linux/channel.rs -o "$dir/channel.o"
+    "$NIL_SDK/nillinker" -o "$dir/photon" "$dir/app.o" "$dir/channel.o"
+    mv -T "$dir/photon" "$out/photon.native"
+  ) >>"$out/compile.log" 2>&1
   [[ -s $out/photon.nil && -x $out/photon.native ]] || fail "Missing build output."
   printf '%s\n' "$stamp" > "$out/inputs"
   echo "Built Photon for the NIL VM and native Linux." >&2
@@ -100,11 +112,9 @@ case ${1:-} in
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then build_photon build; fi ;;
   test)
     build_engine test
-    check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page engine_frame
-    for module in sandbox transport; do
-      rustc --edition 2021 -D warnings --test "code/linux/$module.rs" -o "$engine_dir/$module.test"
-      "$engine_dir/$module.test"
-    done
+    check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page engine_frame engine_document
+    rustc --edition 2021 -D warnings --test code/linux/host.rs -o "$engine_dir/host.test"
+    "$engine_dir/host.test"
     python3 -B tests/engine.py
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then check_photon; fi ;;
   *) fail "Use Djinn build or test." ;;
