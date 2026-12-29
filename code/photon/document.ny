@@ -1,0 +1,142 @@
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+
+module photon.document
+
+import nil.std.core
+import nil.std.io
+import nil.std.nildata
+import nil.std.text
+import photon.engine.frame
+import photon.engine.layout
+
+# Local capabilities have the lifetime of a single open panel. The shell
+# keeps a snapshot so restart cannot follow a replacement file or symlink.
+pub struct panel_document
+  source: text
+  scripts: bool
+  serial: text
+  width: i32
+  status: text
+  frame_json: text
+end struct
+
+pub fn local_source(path: text) -> Result<text, text>
+  let data = read_regular_bytes(path, 65536)
+  if data.is_error() then return Result.Error("Choose a readable local file up to 64 KiB.") end if
+  let source = try_from_bytes(data.unwrap())
+  if source.is_error() then return Result.Error("Choose a text document without NUL bytes.") end if
+  return source
+end fn
+
+pub fn new_document(source: text, scripts: bool, serial: i64) -> panel_document
+  return panel_document {
+    source: source, scripts: scripts, serial: Convert.i64_to_text(serial),
+    width: 0, status: "opening", frame_json: ""
+  }
+end fn
+
+fn decimal(value: i32) -> text
+  return Convert.i32_to_text(value)
+end fn
+
+fn truth(value: bool) -> text
+  return if value then "true" else "false" end if
+end fn
+
+# Limit the number of times a large control update is copied. The worker
+# supplies no JSON, function names, links, markup or browser commands.
+fn combine_rows(rows: array<text>, start: i32, limit: i32) -> text
+  if start == limit then return "" end if
+  if start + 1 == limit then return rows[start] end if
+  let mid = start + (limit - start) / 2
+  return combine_rows(rows, start, mid) + "," + combine_rows(rows, mid, limit)
+end fn
+
+fn canvas_frame(scene: display_list) -> Result<text, text>
+  let rows: array<text> = []
+  for item in scene.items
+    let prefix = "[" + decimal(item.x) + "," + decimal(item.y) + ","
+    # The frame decoder permits only #rrggbb colors and bounded integers.
+    if item.kind == "rect" then
+      rows.push(prefix + decimal(item.width) + "," + decimal(item.height) + ",\"" + item.color + "\"]")
+    else
+      let value = string_value(item.content)
+      if value.is_error() then return Result.Error("Invalid text run.") end if
+      let literal = to_json(value.unwrap())
+      if literal.is_error() then return Result.Error("Invalid text run.") end if
+      rows.push(prefix + decimal(item.size) + "," + truth(item.bold) + ",\"" + item.color + "\"," + literal.unwrap() + "]")
+    end if
+  end for
+  let payload = "{\"width\":" + decimal(scene.width) + ",\"height\":" + decimal(scene.height)
+    + ",\"paper\":\"" + scene.paper + "\",\"items\":[" + combine_rows(rows, 0, rows.len() as i32) + "]}"
+  # Reserve space for the panel controls in the provider's 1 MiB message.
+  if payload.len() > 917504 then return Result.Error("Frame too large.") end if
+  return Result.Ok(payload)
+end fn
+
+pub fn document_state(doc: panel_document) -> text
+  let frame = if doc.frame_json == "" then "" else ",\"frame\":" + doc.frame_json end if
+  return "{\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts) + frame + "}"
+end fn
+
+pub fn poll_document_channel() -> Option<text>
+  writeln("poll")
+  flush()
+  return read_line_option()
+end fn
+
+pub fn stop_document(doc: panel_document)
+  if doc.width != 0 then
+    writeln("close " + doc.serial)
+    flush()
+  end if
+  doc.width = 0
+  doc.frame_json = ""
+  doc.status = "failed"
+end fn
+
+pub fn size_document(doc: panel_document, width: i32)
+  if doc.status == "failed" then return end if
+  let mut pixels = width
+  if pixels < 160 then pixels = 160 end if
+  if pixels > 2048 then pixels = 2048 end if
+  if doc.width == pixels then return end if
+  if doc.width == 0 then
+    let flag = if doc.scripts then "1" else "0" end if
+    writeln("start " + doc.serial + " " + flag + " " + Convert.i64_to_text(doc.source.len()) + " " + decimal(pixels))
+    write(doc.source)
+  else
+    writeln("size " + doc.serial + " " + decimal(pixels))
+  end if
+  flush()
+  doc.width = pixels
+end fn
+
+# A superseded frame never replaces the one currently being displayed.
+# E1 is terminal for its generation even when the viewport changed.
+pub fn accept_frame(doc: panel_document, serial: text, width: i32, payload: text) -> bool
+  if doc.serial != serial or doc.status == "failed" or doc.width == 0 then return false end if
+  if payload == "E1" then
+    doc.status = "failed"
+    doc.frame_json = ""
+    return true
+  end if
+  if doc.width != width then return false end if
+  doc.frame_json = ""
+  if payload == "L1" then
+    doc.status = "layout"
+    return true
+  end if
+  let page = decode_frame(payload, width)
+  if page.is_ok() then
+    let encoded = canvas_frame(page.unwrap())
+    if encoded.is_ok() then
+      doc.frame_json = encoded.unwrap()
+      doc.status = "ready"
+      return true
+    end if
+  end if
+  doc.status = "failed"
+  return true
+end fn

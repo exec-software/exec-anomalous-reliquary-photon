@@ -9,6 +9,7 @@ import nil.std.nildata
 import nilwebview
 import photon.workspaces
 import photon.session
+import photon.document
 import photon.profile_menu
 import photon.bookmark_menu
 import photon.downloads
@@ -45,7 +46,7 @@ fn summary(desk: session, space: workspace) -> text
     if panels != "[" then panels = panels + "," end if
     let tab = find_page(desk, item.id).unwrap()
     panels = panels + "[" + num(item.id) + "," + q(address_of(tab)) + "," + flag(item.folded)
-      + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "]"
+      + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "," + flag(tab.local_doc.is_some()) + "]"
   end for
   return panels + "]"
 end fn
@@ -124,7 +125,7 @@ fn bar_state(desk: session) -> text
     tabs = tabs + "[" + q(item.id) + "," + q(item.title) + "," + num(d.spaces[i].panels.len()) + "]"
     i = i + 1
   end for
-  let mut out = common(desk, 0) + ",\"tabs\":" + tabs + "],\"desk\":" + q(d.strip.active)
+  let mut out = common(desk, 0) + ",\"localFiles\":" + flag(desk.local_files) + ",\"tabs\":" + tabs + "],\"desk\":" + q(d.strip.active)
     + ",\"panels\":" + summary(desk, current_space(d)) + ",\"overlay\":" + q(desk.overlay)
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
     + ",\"profile\":" + q(desk.identity.name)
@@ -180,7 +181,9 @@ fn bar_state(desk: session) -> text
 end fn
 
 fn card_state(desk: session, tab: page, item: pane, height: i32) -> text
-  return common(desk, tab.id) + ",\"url\":" + q(address_of(tab))
+  let mut local = ""
+  if tab.local_doc.is_some() then local = ",\"document\":" + document_state(tab.local_doc.unwrap()) end if
+  return common(desk, tab.id) + local + ",\"url\":" + q(address_of(tab))
     + ",\"waiting\":" + flag(tab.busy) + ",\"problem\":" + q(tab.problem)
     + ",\"folded\":" + flag(item.folded) + ",\"field\":[" + num(desk.width) + "," + num(height)
     + "],\"rect\":[" + num(item.x) + "," + num(item.y) + "," + num(item.w) + "," + num(item.h) + "]}"
@@ -235,6 +238,9 @@ fn project(desk: session, tab: page, item: pane, top: i32, height: i32) -> text
   if placed != "" then return placed end if
   let frame = fit(tab.stack, tab.face.slot, 0, 0, w, h)
   if frame != "" then return frame end if
+  if tab.local_doc.is_some() and not item.folded and h > 43 and w > 8 then
+    size_document(tab.local_doc.unwrap(), w - 6)
+  end if
   let show_web = not item.folded and visible_page(tab) and h > 43 and w > 8
   if show_web then
     let positioned = fit(tab.stack, tab.slot, 3, 30, w - 6, h - 40)

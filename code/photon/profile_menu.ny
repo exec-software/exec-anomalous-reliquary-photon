@@ -16,13 +16,33 @@ pub struct launch_options
   temporary: bool
   confirm: bool
   address: text
+  document_path: text
+  scripts: bool
 end struct
 
 # Parse here so both launchers, the VM and the packaged binary agree. A bad
 # profile option must never become a web search or a different identity.
 pub fn read_options(first: i64) -> Result<launch_options, text>
-  let options = launch_options { name: "", temporary: false, confirm: false, address: "" }
+  let options = launch_options { name: "", temporary: false, confirm: false, address: "", document_path: "", scripts: false }
   let mut i = first
+  if i < arg_count() and arg(i) == "--panel-host" then
+    if get_environment_variable("PHOTON_PANEL_CHANNEL").unwrap_or("") != "1" then
+      return Result.Error("Use photon panel [--scripts] FILE on native Linux.")
+    end if
+    let cleared = unset_environment_variable("PHOTON_PANEL_CHANNEL")
+    if cleared.is_error() then return Result.Error("Could not prepare the document channel.") end if
+    i = i + 1
+    if i < arg_count() and arg(i) == "--scripts" then
+      options.scripts = true
+      i = i + 1
+    end if
+    if i + 1 != arg_count() or arg(i) == "" or starts_with(arg(i), "-") then
+      return Result.Error("Use photon panel [--scripts] FILE.")
+    end if
+    options.temporary = true
+    options.document_path = arg(i)
+    return Result.Ok(options)
+  end if
   while i < arg_count()
     let value = arg(i)
     if value == "--profile" and options.name == "" and not options.temporary then

@@ -13,6 +13,7 @@ import nilwebview
 import anomalous.html
 import anomalous.application
 import photon.session
+import photon.document
 
 import nil.std.text
 import photon.workspaces
@@ -93,6 +94,16 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
     return
   end if
   if event.content == "" then return end if
+  if action == "document" and desk.local_files then
+    let input = local_source(event.content)
+    if input.is_error() then
+      desk.note = input.unwrap_error()
+    else
+      let issue = open_document(desk, input.unwrap(), false, false)
+      if issue != "" then desk.note = issue end if
+    end if
+    return
+  end if
   if action == "load" then
     open_file(desk, event.content)
     return
@@ -122,12 +133,27 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
       desk.focus = false
       invalidate(desk)
     end if
-    desk.note = "Session saved."
+    desk.note = if has_documents(desk) then "Session saved. Local documents reopen as Start pages."
+      else "Session saved." end if
   end if
 end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if command == "document" then
+    if not desk.local_files or desk.overlay != "" then return "" end if
+    desk.dirty = true
+    desk.note = panel_limit_error(desk.layout)
+    if desk.note != "" then return "" end if
+    let dialog = choose_file(ui.host, "Open local HTML with scripts off", "")
+    if dialog.is_error() then
+      desk.note = "Could not open the file chooser."
+    else
+      ui.dialog = Option.Some(dialog.unwrap())
+      ui.dialog_action = "document"
+    end if
+    return ""
+  end if
   if starts_with(command, "panel-link ") or starts_with(command, "close-link ") then
     if ui.origin != 0 then return "" end if
     let serial = command.substr(11, command.len() - 11)
@@ -309,6 +335,13 @@ fn run(ui: shell, desk: session, markup: text, options: launch_options) -> text
   if issue != "" then return issue end if
   let profile_issue = start_profiles(ui.recovery, desk, options)
   if profile_issue != "" then return profile_issue end if
+  if options.document_path != "" then
+    let source = local_source(options.document_path)
+    if source.is_error() then return source.unwrap_error() end if
+    desk.local_files = true
+    let panel_issue = open_document(desk, source.unwrap(), options.scripts, true)
+    if panel_issue != "" then return panel_issue end if
+  end if
   if options.address != "" then
     let opened = dispatch(desk, "open " + options.address)
     if opened != "" then return opened end if
@@ -339,6 +372,7 @@ fn run(ui: shell, desk: session, markup: text, options: launch_options) -> text
       let issue = act(ui, desk, command)
       if issue != "" or desk.quit then return issue end if
     end if
+    poll_documents(desk)
     update_recovery(ui.recovery, desk)
     let render_issue = refresh(ui.bar, desk)
     if render_issue != "" then return render_issue end if
@@ -359,6 +393,13 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Alt+G", "Ctrl+D", "Ctrl+B"]
   let actions = ["load", "save", "export", "recovery", "profiles", "downloads", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
     "new", "panel-link", "close", "reopen", "recent", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
+  let mut document_count = 0
+  if options.document_path != "" then
+    titles.push("Open local HTML…")
+    shortcuts.push("Ctrl+Alt+O")
+    actions.push("document")
+    document_count = 1
+  end if
   let mut i = 0
   while i < 10
     titles.push("Workspace " + Convert.i32_to_text(i + 1))
@@ -366,8 +407,14 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     actions.push("index " + Convert.i32_to_text(i))
     i = i + 1
   end while
-  let menus = ["Session", "Workspace", "Panel", "Bookmarks", "Go to"]
-  let counts = [7, 5, 14, 2, 10]
+  let menus = ["Session", "Workspace", "Panel", "Bookmarks"]
+  let counts = [7, 5, 14, 2]
+  if document_count == 1 then
+    menus.push("Document")
+    counts.push(1)
+  end if
+  menus.push("Go to")
+  counts.push(10)
   i = 0
   let mut group = 0
   for label in menus
@@ -412,6 +459,11 @@ fn launch() -> text
   if arg_count() < 3 then return "Use the photon launcher." end if
   let options = read_options(3)
   if options.is_error() then return options.unwrap_error() end if
+  if options.unwrap().document_path != "" then
+    writeln("hello")
+    flush()
+    if read_line_option().unwrap_or("") != "READY" then return "The local document channel is unavailable." end if
+  end if
   let issue = check_package(arg(1))
   if issue != "" then return issue end if
   let markup = read_text(arg(2))
