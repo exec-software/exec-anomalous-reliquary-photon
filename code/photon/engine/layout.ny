@@ -29,7 +29,17 @@ pub struct display_list
   items: array<paint_item>
 end struct
 
+# A word can contain several text nodes and font changes. Only
+# whitespace or a structural break offers a normal wrapping opportunity.
+struct fragment
+  owner: i32
+  style: box_style
+  content: text
+  units: i32
+end struct
+
 struct flow
+  pending: array<fragment>
   page: display_list
   left: i32
   right: i32
@@ -98,7 +108,7 @@ fn end_line(f: flow)
   if f.y > 8192 then f.problem = "The page exceeds 8,192 pixels in height." end if
 end fn
 
-fn place_word(f: flow, id: i32, style: box_style, word: text, units: i32)
+fn place_fragment(f: flow, id: i32, style: box_style, word: text, units: i32)
   let width = (units + 1023) / 1024
   let mut gap = 0
   if f.space and f.x > f.left then gap = (advance(f, 32, style) + 512) / 1024 end if
@@ -127,6 +137,27 @@ fn place_word(f: flow, id: i32, style: box_style, word: text, units: i32)
   f.space = false
 end fn
 
+fn buffer_fragment(f: flow, id: i32, style: box_style, content: text, units: i32)
+  f.pending.push(fragment { owner: id, style: style, content: content, units: units })
+end fn
+
+fn flush_word(f: flow)
+  if f.pending.len() == 0 then return end if
+  let mut width = 0
+  for part in f.pending
+    width = width + (part.units + 1023) / 1024
+  end for
+  if f.space and f.x > f.left then
+    width = width + (advance(f, 32, f.pending[0].style) + 512) / 1024
+  end if
+  if f.x + width > f.right then end_line(f) end if
+  for part in f.pending
+    if f.problem != "" then return end if
+    place_fragment(f, part.owner, part.style, part.content, part.units)
+  end for
+  f.pending = []
+end fn
+
 fn layout_text(f: flow, id: i32, style: box_style, data: text)
   let mut first = 0
   let mut i = 0
@@ -134,7 +165,8 @@ fn layout_text(f: flow, id: i32, style: box_style, data: text)
   while i < data.len() and f.problem == ""
     let b = byte_at(data, i as i64) as i32
     if b == 32 or b == 10 or b == 13 or b == 9 then
-      if first < i then place_word(f, id, style, data.substr(first, i - first), units) end if
+      if first < i then buffer_fragment(f, id, style, data.substr(first, i - first), units) end if
+      flush_word(f)
       f.space = true
       first = i + 1
       units = 0
@@ -142,7 +174,8 @@ fn layout_text(f: flow, id: i32, style: box_style, data: text)
       let amount = advance(f, b, style)
       # Emergency wrapping never slices a UTF-8 continuation byte.
       if units + amount > (f.right - f.left) * 1024 and first < i and amount != 0 then
-        place_word(f, id, style, data.substr(first, i - first), units)
+        buffer_fragment(f, id, style, data.substr(first, i - first), units)
+        flush_word(f)
         first = i
         units = 0
       end if
@@ -150,7 +183,7 @@ fn layout_text(f: flow, id: i32, style: box_style, data: text)
     end if
     i = i + 1
   end while
-  if first < i and f.problem == "" then place_word(f, id, style, data.substr(first, i - first), units) end if
+  if first < i and f.problem == "" then buffer_fragment(f, id, style, data.substr(first, i - first), units) end if
 end fn
 
 fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
@@ -163,6 +196,7 @@ fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
     return
   end if
   if item.tag == "br" then
+    flush_word(f)
     if f.largest == 0 then f.largest = style.size end if
     end_line(f)
     return
@@ -172,6 +206,7 @@ fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
   let outer_right = f.right
   let mut background = -1
   if block then
+    flush_word(f)
     end_line(f)
     f.left = f.left + style.margin
     f.right = f.right - style.margin
@@ -198,6 +233,7 @@ fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
     if f.problem != "" then return end if
   end for
   if block and f.problem == "" then
+    flush_word(f)
     end_line(f)
     f.y = f.y + style.padding
     if background >= 0 then
@@ -211,17 +247,45 @@ fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
   end if
 end fn
 
+# Inline backgrounds are known only once each fragment has a baseline.
+# Resolve the nearest painted inline ancestor, including nested emphasis.
+fn paint_inlines(page: display_list, tree: dom_tree, styles: array<box_style>) -> bool
+  let result: array<paint_item> = []
+  for item in page.items
+    if item.kind == "text" then
+      let mut id = tree.nodes[item.owner].parent
+      while id > 0 and styles[id].display == "inline"
+        let color = styles[id].background
+        if color != "" then
+          result.push(paint_item {
+            owner: id, kind: "rect", x: item.x, y: item.y - item.size,
+            width: item.width, height: (item.size * 5 + 3) / 4,
+            color: color, size: 0, bold: false, content: ""
+          })
+          break
+        end if
+        id = tree.nodes[id].parent
+      end while
+    end if
+    if result.len() >= 4096 then return false end if
+    result.push(item)
+  end for
+  page.items = result
+  return true
+end fn
+
 pub fn layout_page(tree: dom_tree, styles: array<box_style>, width: i32) -> Result<display_list, text>
   if width < 160 or width > 2048 then return Result.Error("Use a viewport width from 160 to 2,048 pixels.") end if
   if styles.len() != tree.nodes.len() then return Result.Error("Style and DOM inventories differ.") end if
   let page = display_list { width: width, height: 0, items: [] }
   let f = flow {
-    page: page, left: 0, right: width, x: 0, y: 0, line_start: 0, largest: 0, space: false,
+    pending: [], page: page, left: 0, right: width, x: 0, y: 0, line_start: 0, largest: 0, space: false,
     regular: advances(false), heavy: advances(true), problem: ""
   }
   layout_node(f, tree, styles, 0)
   if f.problem != "" then return Result.Error(f.problem) end if
   if f.y > 8192 then return Result.Error("The page exceeds 8,192 pixels in height.") end if
   page.height = if f.y > 0 then f.y else 1 end if
+  if not paint_inlines(page, tree, styles) then return Result.Error("Too many inline backgrounds.") end if
   return Result.Ok(page)
 end fn

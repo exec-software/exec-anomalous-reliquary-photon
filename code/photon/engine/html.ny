@@ -182,6 +182,11 @@ fn void_tag(tag: text) -> bool
     or tag == "source" or tag == "track" or tag == "wbr"
 end fn
 
+fn head_tag(tag: text) -> bool
+  return tag == "title" or tag == "base" or tag == "link" or tag == "meta"
+    or tag == "style" or tag == "script"
+end fn
+
 fn closes_paragraph(tag: text) -> bool
   return tag == "p" or tag == "div" or tag == "section" or tag == "article" or tag == "main"
     or tag == "h1" or tag == "h2" or tag == "h3" or tag == "h4" or tag == "h5" or tag == "h6"
@@ -202,9 +207,8 @@ fn close_tag(c: html_cursor, tree: dom_tree, tag: text)
   end while
 end fn
 
-fn write_run(tree: dom_tree, parent_id: i32, data: text, raw: bool) -> text
-  if data == "" then return "" end if
-  let value = decode_data(data, raw)
+fn write_run(tree: dom_tree, parent_id: i32, value: text) -> text
+  if value == "" then return "" end if
   let appended = append_text_node(tree, parent_id, value)
   if appended.is_error() then return appended.unwrap_error() end if
   return ""
@@ -222,7 +226,8 @@ fn text_element(c: html_cursor, tree: dom_tree, id: i32, tag: text) -> text
         skip_spaces(c)
         if peek(c) == 62 then
           c.pos = c.pos + 1
-          return write_run(tree, id, c.source.substr(start, stop - start), tag == "script" or tag == "style")
+          let raw = tag == "script" or tag == "style"
+          return write_run(tree, id, decode_data(c.source.substr(start, stop - start), raw))
         end if
       end if
     else
@@ -275,6 +280,7 @@ fn open_tag(c: html_cursor, tree: dom_tree) -> text
     if not duplicate then attrs.push(dom_attr { name: name, value: value }) end if
   end while
   c.pos = c.pos + 1
+  if tree.nodes[c.parent].tag == "head" and not head_tag(tag) then close_tag(c, tree, "head") end if
   if closes_paragraph(tag) then close_tag(c, tree, "p") end if
   if tag == "li" then close_tag(c, tree, "li") end if
   let appended = append_element(tree, c.parent, tag, attrs)
@@ -315,7 +321,22 @@ fn next_token(c: html_cursor, tree: dom_tree) -> text
     while c.pos < c.source.len() and not markup_at(c)
       c.pos = c.pos + 1
     end while
-    return write_run(tree, c.parent, c.source.substr(start, c.pos - start), false)
+    let value = decode_data(c.source.substr(start, c.pos - start), false)
+    # Whitespace (including decoded whitespace) belongs to the head.
+    # The first visible character implies its omitted end tag.
+    if tree.nodes[c.parent].tag == "head" then
+      let mut offset = 0
+      while offset < value.len() and space_byte(byte_at(value, offset as i64))
+        offset = offset + 1
+      end while
+      if offset < value.len() then
+        let issue = write_run(tree, c.parent, value.substr(0, offset))
+        if issue != "" then return issue end if
+        close_tag(c, tree, "head")
+        return write_run(tree, c.parent, value.substr(offset, value.len() - offset))
+      end if
+    end if
+    return write_run(tree, c.parent, value)
   end if
   c.pos = c.pos + 1
   if peek(c) == 33 then

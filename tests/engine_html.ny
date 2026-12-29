@@ -8,6 +8,8 @@ import nil.std.io
 import nil.std.text
 import photon.engine.dom
 import photon.engine.html
+import photon.engine.css
+import photon.engine.layout
 
 fn check(ok: bool, issue: text)
   if not ok then panic(issue) end if
@@ -33,6 +35,26 @@ fn structure()
   check(list.nodes[1].children.len() == 2 and list.nodes[2].children.len() == 2, "nested list scope")
   check(text_content(list, 0) == "oneinnertwo", "list order")
   check(parsed("").nodes.len() == 1, "empty document")
+end fn
+
+fn omitted_head_end()
+  let start = "<html><head><title>Sample</title>\n<meta charset=utf-8><!-- note -->"
+    + "<style>p { color: #369 }</style>\n"
+  for rest in ["<body><p>Hello</p></body>", "<p>Hello</p>", "&#32;Hello"]
+    let tree = parsed(start + rest)
+    let head_id = tree.nodes[1].children[0]
+    check(tree.nodes[1].children.len() == 2 and tree.nodes[head_id].tag == "head", "content stayed in head")
+    let styles = compute_styles(tree).unwrap()
+    let scene = layout_page(tree, styles, 320).unwrap()
+    let mut seen = ""
+    for item in scene.items
+      if item.kind == "text" then
+        seen = seen + item.content
+        if starts_with(rest, "<") then check(item.color == "#336699", "lost head stylesheet") end if
+      end if
+    end for
+    check(seen == "Hello", "hidden page content or visible metadata")
+  end for
 end fn
 
 fn data_modes()
@@ -78,6 +100,7 @@ end fn
 
 fn main() -> i32
   structure()
+  omitted_head_end()
   data_modes()
   limits()
   writeln("Photon HTML tokenizer and tree builder passed")

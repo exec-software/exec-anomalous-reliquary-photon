@@ -41,6 +41,11 @@ fn main() -> i32
   let mixed = draw(prepare_page("<div>A <strong>B</strong> C<br> D</div><div hidden>E</div>", false).unwrap(), 240)
   check(mixed.items.len() == 4 and mixed.items[0].y == mixed.items[1].y, "inline flow")
   check(mixed.items[1].bold and mixed.items[2].x > mixed.items[1].x and mixed.items[3].y > mixed.items[2].y, "break")
+  let word = draw(prepare_page("<p>Welcome to Pho<!-- split -->ton!</p>", false).unwrap(), 160)
+  check(word.items.len() == 3 and word.items[0].y < word.items[1].y and word.items[1].y == word.items[2].y, "comment inside a word")
+  let span = draw(prepare_page("<p>Welcome to Pho<strong style='background:#123;color:white'>ton</strong>!</p>", false).unwrap(), 160)
+  check(span.items.len() == 5 and span.items[1].y == span.items[3].y and span.items[3].y == span.items[4].y, "inline word")
+  check(span.items[2].kind == "rect" and span.items[2].color == "#112233" and span.items[3].color == "#ffffff", "inline background")
   let wrapped = draw(prepare_page("<p>" + repeat("λ", 120) + "</p>", false).unwrap(), 160)
   let mut text_out = ""
   for run in wrapped.items
