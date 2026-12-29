@@ -68,7 +68,8 @@ case ${1:-run} in
     cd "$caller"
     exec python3 -B "$root/scripts/install_user.py" "$1" "$2" ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | render|preview [--scripts] [--width N] FILE | test-engine | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | panel [--scripts] FILE | render|preview [--scripts] [--width N] FILE | test-engine | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
+  panel) shift; route=panel ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;
@@ -79,6 +80,12 @@ export GTK_THEME=${GTK_THEME:-Adwaita:dark}
 args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
 require_sdk
 build_inputs
+if [[ $route = panel ]]; then
+  engine_inputs
+  if ! current_build || ! current_engine; then run_djinn build; fi
+  cd "$caller"
+  exec "$engine_dir/engine.native" --panels "$out/photon.native" "${args[@]}"
+fi
 current_build || run_djinn build
 if [[ $route = vm ]]; then
   exec "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/photon.nil" -- "${args[@]}"

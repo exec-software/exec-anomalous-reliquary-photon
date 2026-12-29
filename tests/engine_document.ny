@@ -1,0 +1,43 @@
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+
+module photon.tests.engine_document
+
+import nil.std.core
+import nil.std.io
+import nil.std.nildata
+import nil.std.text
+import photon.document
+
+fn check(ok: bool, why: text)
+  if not ok then panic(why) end if
+end fn
+
+fn main() -> i32
+  let doc = new_document("local source stays private", true, 41)
+  let literal = "π|🚀 </script> \"quotes\" \\"
+  let payload = "P1|320|40|#abcdef|2|R|0|0|320|40|#222222|T|10|16|280|16|#ffffff|1|"
+    + Convert.i64_to_text(literal.len()) + "|" + literal + "|"
+  check(not accept_frame(doc, "41", 320, payload), "unplaced panel")
+  doc.width = 320
+  check(not accept_frame(doc, "40", 320, "E1"), "retired worker failure")
+  check(not accept_frame(doc, "41", 480, "L1"), "stale layout refusal")
+  check(accept_frame(doc, "41", 320, "L1") and doc.status == "layout", "recoverable layout")
+  check(accept_frame(doc, "41", 320, payload) and doc.status == "ready", "repaint")
+  let state = document_state(doc)
+  check(from_json(state).is_ok() and index_of(state, "local source") < 0, "private source or invalid JSON")
+  check(index_of(state, "[0,0,320,40,\"#222222\"]") >= 0, "checked rectangle")
+  check(index_of(state, to_json(string_value(literal).unwrap()).unwrap()) >= 0, "literal text")
+  doc.width = 480
+  check(not accept_frame(doc, "41", 320, payload) and document_state(doc) == state, "stale redraw")
+  check(accept_frame(doc, "41", 320, "E1") and doc.status == "failed", "failed during resize")
+  check(doc.frame_json == "" and not accept_frame(doc, "41", 480, "L1"), "revived a failed worker")
+  let next = new_document(doc.source, false, 42)
+  next.width = 320
+  check(not accept_frame(next, "41", 320, payload), "replaced generation")
+  check(accept_frame(next, "42", 320, "P1|320|1|#ffffff|0|") and next.status == "ready", "empty frame")
+  check(accept_frame(next, "42", 320, "P1|320|1|#ffffff|1|Z|") and next.status == "failed", "malformed frame")
+  check(index_of(document_state(next), "\"frame\"") < 0 and not next.scripts, "failed panel state")
+  writeln("Photon document painting and generation checks passed")
+  return 0
+end fn

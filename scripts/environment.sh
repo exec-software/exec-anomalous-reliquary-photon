@@ -52,7 +52,7 @@ check_package_paths() {
 # Source launches may reuse the artifacts from a successful Djinn recipe.
 build_inputs() {
   stamp=$({
-    sha256sum photon scripts/*.sh scripts/webview.rev djinn.photon.nildata nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
+    sha256sum photon scripts/*.sh scripts/webview.rev code/linux/channel.rs djinn.photon.nildata nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
     find code "$DIMENSION_DIR/code" "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" \
       -type f \( -name '*.ny' -o -name '*.matrix' -o -name '*.nildata' \) -print0 |
       LC_ALL=C sort -z | xargs -0 sha256sum
