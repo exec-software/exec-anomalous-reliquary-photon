@@ -128,6 +128,12 @@ end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if starts_with(command, "panel-link ") or starts_with(command, "close-link ") then
+    if ui.origin != 0 then return "" end if
+    let serial = command.substr(11, command.len() - 11)
+    if ui.bar.link_serial != serial then return "" end if
+    return decide_link(desk, serial, starts_with(command, "panel-link "))
+  end if
   if command == "recent" or command == "reopen" or desk.overlay == "recent" then
     return manage_recent(desk, command)
   end if
@@ -280,7 +286,18 @@ fn poll_host(ui: shell, desk: session) -> text
     if ui.bar.ready then observe(desk) end if
     let mut i = 0
     while i < ui.keys.len()
-      if event_for(event, ui.keys[i]) then return act(ui, desk, ui.actions[i]) end if
+      if event_for(event, ui.keys[i]) then
+        if ui.actions[i] == "panel-link" then
+          # Only a completed toolbar paint can be reviewed. Drain pending
+          # WebKit navigation before deciding, just as for a button press.
+          if ui.bar.painting == 0 and ui.bar.link_serial != "" and ui.command == "" then
+            ui.origin = 0
+            ui.command = "panel-link " + ui.bar.link_serial
+          end if
+          return ""
+        end if
+        return act(ui, desk, ui.actions[i])
+      end if
       i = i + 1
     end while
   end if
@@ -335,13 +352,13 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
   let keys: array<Widget> = []
   let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Website profiles…", "Downloads", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
-    "New panel", "Close panel", "Reopen closed panel", "Recently closed…", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
+    "New panel", "Open suggested link in new panel", "Close panel", "Reopen closed panel", "Recently closed…", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
     "Side by side", "Stage", "Return to desktop", "Tile panels", "Bookmark this page…", "Show bookmarks"]
   let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Alt+P", "Ctrl+J", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
-    "Ctrl+T", "Ctrl+W", "Ctrl+Shift+T", "Ctrl+Shift+H", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
+    "Ctrl+T", "Ctrl+Shift+O", "Ctrl+W", "Ctrl+Shift+T", "Ctrl+Shift+H", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
     "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Alt+G", "Ctrl+D", "Ctrl+B"]
   let actions = ["load", "save", "export", "recovery", "profiles", "downloads", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
-    "new", "close", "reopen", "recent", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
+    "new", "panel-link", "close", "reopen", "recent", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
   let mut i = 0
   while i < 10
     titles.push("Workspace " + Convert.i32_to_text(i + 1))
@@ -350,7 +367,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Bookmarks", "Go to"]
-  let counts = [7, 5, 13, 2, 10]
+  let counts = [7, 5, 14, 2, 10]
   i = 0
   let mut group = 0
   for label in menus

@@ -10,6 +10,8 @@ import nil.std.ui
 import nilwebview
 import nilwebview.browser
 import nilwebview.download
+import nilwebview.links
+import photon.links
 import photon.downloads
 import anomalous.desk
 import anomalous.html
@@ -41,6 +43,8 @@ pub struct page
   queued: text
   engine: bool
   accepts_files: bool
+  accepts_links: bool
+  link: link_offer
   # -1 shows Home before the first web entry, +1 after pressing Home.
   home: i32
   loading: bool
@@ -56,6 +60,7 @@ pub struct local_view
   control: html_control
   ready: bool
   painting: i64
+  link_serial: text
   last: text
 end struct
 
@@ -66,7 +71,7 @@ pub fn new_local(provider: text, area: Widget) -> Result<local_view, text>
   let mounted = mount_html(provider, slot)
   if mounted.is_error() then return Result.Error(mounted.unwrap_error()) end if
   return Result.Ok(local_view {
-    slot: slot, control: mounted.unwrap(), ready: false, painting: 0, last: ""
+    slot: slot, control: mounted.unwrap(), ready: false, painting: 0, link_serial: "", last: ""
   })
 end fn
 
@@ -99,6 +104,7 @@ pub struct session
   marks: bookmark_control
   downloads: download_list
   recent: closed_list
+  link_counter: i64
   root: Widget
   pages: array<page>
   layout: desktop
@@ -129,7 +135,7 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
     identity: website_identity {
       name: "", directory: "", names: [], startup: false, choosing: false, active: Option.None, editing: Option.None, visited: false
     },
-    downloads: new_downloads(), recent: new_closed(),
+    downloads: new_downloads(), recent: new_closed(), link_counter: 0,
     marks: bookmark_control { items: [], problem: "", picked: Option.None, from_list: false },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",
@@ -149,7 +155,7 @@ fn clean_panel(desk: session, id: i32, frame: Widget, stack: Widget, face: local
   return page {
     id: id, frame: frame, stack: stack, face: face, slot: slot,
     view: Option.None, log: new_history(), confirm: desk.confirm, uri: "", target: "",
-    queued: "", engine: false, accepts_files: false, home: 0, loading: false, committed: false,
+    queued: "", engine: false, accepts_files: false, accepts_links: false, link: no_link(), home: 0, loading: false, committed: false,
     busy: false, problem: "", request: "", warning: ""
   }
 end fn
@@ -207,6 +213,8 @@ fn release(desk: session, tab: page) -> text
   tab.busy = false
   tab.engine = false
   tab.accepts_files = false
+  tab.accepts_links = false
+  tab.link = no_link()
   tab.queued = ""
   tab.loading = false
   if tab.view.is_some() then
@@ -521,6 +529,7 @@ fn display(desk: session, tab: page) -> text
 end fn
 
 fn navigate_to(desk: session, tab: page, address: text) -> text
+  tab.link = no_link()
   if tab.confirm then
     let added = visit(tab.log, address)
   else
@@ -547,42 +556,84 @@ pub fn visible_page(tab: page) -> bool
   return not tab.busy and tab.problem == "" and address_of(tab) != "" and tab.view.is_some()
 end fn
 
-# Prepare the target strip and both views first. If either reservation
-# fails, the current panel and the selected closed entry are still usable.
-fn reopen_panel(desk: session, item: closed_panel) -> text
+# Reopening a page and following a reviewed link both require a new frame
+# and website. Publish neither the panel nor the decision until both exist.
+fn visit_in_panel(desk: session, address: text, previous: Option<closed_panel>) -> text
   let d = desk.layout
   let problem = panel_limit_error(d)
   if problem != "" then
     desk.note = problem
     return ""
   end if
-  let target = select_desk(d.strip, item.workspace_id)
-  if target.is_error() then
-    desk.note = target.unwrap_error()
-    return ""
+  let mut strip = d.strip
+  if previous.is_some() then
+    let target = select_desk(d.strip, previous.unwrap().workspace_id)
+    if target.is_error() then
+      desk.note = target.unwrap_error()
+      return ""
+    end if
+    strip = target.unwrap()
   end if
   let id = d.next_panel + 1
   if mount_panel(desk, id) != "" then
-    desk.note = "Cannot reopen this panel. Try closing another panel first."
+    desk.note = "Cannot open another panel. Close a panel and try again."
     return ""
   end if
   let tab = find_page(desk, id).unwrap()
-  let issue = navigate_to(desk, tab, item.url)
+  let issue = navigate_to(desk, tab, address)
   if issue != "" or tab.view.is_none() then
-    desk.note = "Could not start the page. Try reopening it again."
+    desk.note = "Could not start the page. Try again."
     return prune(desk)
   end if
-  d.strip = target.unwrap()
-  let space = current_space(d)
-  d.next_panel = id
-  space.panels.push(pane { id: id, x: item.x, y: item.y, w: item.w, h: item.h, folded: false })
-  space.stage = 0
-  space.pair = 0
-  forget_panel(desk.recent, item.serial)
+  if previous.is_some() then
+    let item = previous.unwrap()
+    d.strip = strip
+    let space = current_space(d)
+    d.next_panel = id
+    space.panels.push(pane { id: id, x: item.x, y: item.y, w: item.w, h: item.h, folded: false })
+    space.stage = 0
+    space.pair = 0
+    forget_panel(desk.recent, item.serial)
+  else
+    let added = apply_layout(d, "new")
+    if added != "" then
+      desk.note = added
+      return prune(desk)
+    end if
+  end if
   desk.overlay = ""
   desk.observed = 0
   desk.focus = true
   invalidate(desk)
+  return ""
+end fn
+
+fn reopen_panel(desk: session, item: closed_panel) -> text
+  return visit_in_panel(desk, item.url, Option.Some(item))
+end fn
+
+pub fn current_link(tab: page) -> text
+  if tab.link.serial == "" or not tab.accepts_links or tab.view.is_none() then return "" end if
+  if not matches_link(tab.link, tab.link.serial, tab.view.unwrap().surface.handle, committed_url(tab)) then return "" end if
+  return tab.link.serial
+end fn
+
+# Website messages are never panel commands. Accept a serial only from the
+# toolbar or its registered shortcut, after draining the source view.
+pub fn decide_link(desk: session, serial: text, accept: bool) -> text
+  if desk.overlay != "" or serial == "" or desk.quit then return "" end if
+  let source = find_page(desk, front(desk.layout))
+  if source.is_none() then return "" end if
+  let tab = source.unwrap()
+  if current_link(tab) != serial then return "" end if
+  desk.dirty = true
+  desk.note = ""
+  if accept then
+    let before = desk.layout.next_panel
+    let issue = visit_in_panel(desk, tab.link.destination, Option.None)
+    if issue != "" or desk.layout.next_panel == before then return issue end if
+  end if
+  tab.link = no_link()
   return ""
 end fn
 
@@ -657,8 +708,12 @@ pub fn dispatch(desk: session, command: text) -> text
       desk.preview = Option.None
       return ""
     end if
-    if current_space(desk.layout).stage != 0 then return arrange(desk, "free") end if
     let previous = find_page(desk, front(desk.layout))
+    if previous.is_some() and previous.unwrap().link.serial != "" then
+      previous.unwrap().link = no_link()
+      return ""
+    end if
+    if current_space(desk.layout).stage != 0 then return arrange(desk, "free") end if
     if previous.is_some() then
       let old = previous.unwrap()
       old.warning = ""
@@ -835,6 +890,7 @@ fn pump_content(desk: session, tab: page) -> text
         let enabled = enable_browser(view.surface)
         if enabled.is_error() then return failed(desk, tab, enabled.unwrap_error()) end if
         tab.engine = true
+        tab.accepts_links = enable_links(view.surface).is_ok()
         tab.accepts_files = enable_downloads(view.surface).is_ok()
         desk.downloads.unavailable = not tab.accepts_files
         if not tab.accepts_files then tab.warning = "Downloads are unavailable on this WebView." end if
@@ -849,7 +905,7 @@ fn pump_content(desk: session, tab: page) -> text
       end if
       tab.busy = false
     nilwebview::EventKind.NavigationRequested ->
-      if tab.request == "" then
+      if tab.confirm and tab.request == "" then
         let dest = web_address(decode_text(event.payload_json))
         if dest.is_ok() then
           tab.request = dest.unwrap()
@@ -899,6 +955,7 @@ fn pump_content(desk: session, tab: page) -> text
 end fn
 
 fn engine_action(desk: session, tab: page, action: text) -> text
+  tab.link = no_link()
   tab.warning = ""
   tab.queued = ""
   if action == "home" or (action == "back" and not tab.engine) then
@@ -956,6 +1013,25 @@ fn engine_action(desk: session, tab: page, action: text) -> text
   return ""
 end fn
 
+# Poll only after draining the independent navigation stream. A request
+# cannot authorize its own load, change the source URL or enter recovery.
+fn receive_link(desk: session, tab: page)
+  if not tab.accepts_links then return end if
+  let surface = tab.view.unwrap().surface
+  let packet = poll_link(surface)
+  if packet.is_error() then
+    tab.accepts_links = false
+    tab.link = no_link()
+    desk.note = "New-panel links are unavailable on this page."
+    desk.dirty = true
+    return
+  end if
+  if packet.unwrap() == "" or desk.link_counter == 9223372036854775807 then return end if
+  desk.link_counter = desk.link_counter + 1
+  tab.link = offer_link(desk.link_counter, surface.handle, committed_url(tab), packet.unwrap())
+  desk.dirty = true
+end fn
+
 # The control pump matches explicit operations. WebKit reports top-level
 # navigation independently, including history and same-document URL changes.
 # Never turn a notification into a new request or a replay of a submitted form.
@@ -971,6 +1047,7 @@ pub fn poll_page(desk: session, tab: page) -> text
     end if
     let pending = answer.unwrap()
     if pending.is_none() then
+      receive_link(desk, tab)
       let problem = drain_files(desk, tab)
       if problem != "" then return failed(desk, tab, problem) end if
       if tab.queued != "" and not tab.loading and tab.view.unwrap().pending == 0 then
@@ -985,13 +1062,16 @@ pub fn poll_page(desk: session, tab: page) -> text
     let change = pending.unwrap()
     desk.dirty = true
     if change.uri.len() > 32768 then return failed(desk, tab, "The page address is too long to display.") end if
+    if tab.link.serial != "" and change.uri != tab.link.source then tab.link = no_link() end if
     match change.kind
       BrowserEventKind.Started ->
+        tab.link = no_link()
         tab.committed = false
         tab.loading = true
         tab.problem = ""
       BrowserEventKind.Redirected -> tab.loading = true
       BrowserEventKind.Committed ->
+        tab.link = no_link()
         tab.committed = true
         tab.target = ""
         tab.uri = change.uri

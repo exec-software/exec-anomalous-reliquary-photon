@@ -106,6 +106,14 @@ body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,tran
 #notice span { flex:none; font-weight:600; color:var(--accent) }
 #destination { flex:1; font-family:monospace; direction:ltr; unicode-bidi:isolate; user-select:text }
 #notice button { padding:0 8px }
+#notice.suggestion { border-bottom-color:var(--accent) }
+#notice.suggestion #warning { display:flex; align-items:center; gap:8px }
+#notice.suggestion #destination { color:var(--display); white-space:nowrap; overflow-x:auto; text-overflow:clip; scrollbar-width:thin }
+#notice.suggestion #follow { padding:0 12px }
+@media(max-width:730px) {
+  #notice.suggestion { gap:6px; padding:0 8px }
+  #notice.suggestion #warning { display:none }
+}
 #follow,#retry,.primary { background:var(--ink); color:var(--field); padding:0 15px }
 #follow:hover,#retry:hover,.primary:hover:enabled { background:var(--accent); color:var(--on) }
 #panel { position:relative; display:flex; flex-direction:column; height:100%; background:var(--field); box-shadow:inset 0 0 0 1px var(--line) }
@@ -478,7 +486,7 @@ label.sheet:has(input:disabled) { cursor:default }
   </nav>
 <div id="notice" role="status" hidden>
   <span id="warning"></span><div id="destination"></div>
-  <button id="follow">Open</button><button data-action="dismiss" title="Dismiss" aria-label="Dismiss"><svg><use href="#cross"/></svg></button>
+  <button id="follow">Open</button><button id="dismiss" title="Dismiss" aria-label="Dismiss"><svg><use href="#cross"/></svg></button>
 </div>
 
   <div id="ground">
@@ -1543,11 +1551,22 @@ function desktop(state) {
   el('stage').setAttribute('aria-pressed',String(!!state.stage && !state.pair));
   el('stage').disabled = el('tile').disabled = !state.panels.length;
   el('confirm').hidden = !state.confirm;
-  el('notice').hidden = !state.request && !state.warning;
-  el('warning').textContent = state.request ? 'Open this address?' : 'Photon';
-  el('destination').textContent = el('destination').title = state.request || state.warning || '';
-  el('follow').hidden = !state.request;
-  el('follow').disabled = busy;
+  const suggestion = !!state.link;
+  el('notice').hidden = !suggestion && !state.request && !state.warning;
+  el('notice').classList.toggle('suggestion',suggestion);
+  if (suggestion) {
+    el('warning').innerHTML = '<svg aria-hidden="true"><use href="#layers"/></svg>New panel link';
+  } else el('warning').textContent = state.request ? 'Open this address?' : 'Photon';
+  const destination = el('destination');
+  const urlText = state.destination || state.request || state.warning || '';
+  if (destination.textContent!==urlText) {
+    destination.textContent = destination.title = urlText;
+    destination.scrollLeft = 0;
+  }
+  el('follow').hidden = !suggestion && !state.request;
+  el('follow').textContent = suggestion ? 'Open in new panel' : 'Open';
+  el('follow').title = suggestion ? 'Open in new panel (Ctrl+Shift+O)' : 'Open this address';
+  el('follow').disabled = !suggestion && busy;
   el('message').classList.toggle('note', !!state.note);
   el('message').title = state.note;
   el('message').textContent = state.note || (state.stage ? 'Esc   Return to desktop' : 'Free desktop');
@@ -1624,7 +1643,8 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (button) send(button.dataset.action);
 });
-el('follow').onclick = () => send('follow ' + current.request);
+el('follow').onclick = () => send(current.link ? 'panel-link ' + current.link : 'follow ' + current.request);
+el('dismiss').onclick = () => send(current.link ? 'close-link ' + current.link : 'dismiss');
 el('fold').onclick = () => send('fold ' + current.id);
 el('full').onclick = () => send('stage ' + current.id);
 el('close').onclick = () => send('drop ' + current.id);
