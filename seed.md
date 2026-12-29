@@ -62,6 +62,11 @@ Keep these boundaries intact when changing navigation.
   focus after placement when [cycling panels](docs/adr/0013-workspace-navigation.md).
   Keep the bottom strip in ID order. Reassigning IDs in stacking order on
   import would change the next keyboard destination.
+- [Recently closed](docs/adr/0020-reopen-panels.md) needs the old panel
+  stack after a successful drop and the committed address before pruning
+  the view. Keep that list outside saved and recovery sessions. A full
+  replacement can reuse workspace IDs. Clear the list on replacement
+  and keep it on import. Check both an overview drop and a keyboard close.
 - A captured title can receive a click even after a vertical drag out of
   the tab strip. Register the gesture on press so GTK can consume Escape
   before WebKit delivers any movement. Suppress the click after a drag

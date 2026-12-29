@@ -102,6 +102,19 @@ fn download_state(desk: session) -> text
     + ",\"downloads\":" + rows + "]"
 end fn
 
+fn recent_state(desk: session) -> text
+  let count = ",\"recentCount\":" + num(desk.recent.items.len())
+  if desk.overlay != "recent" then return count end if
+  let mut rows = "["
+  for item in desk.recent.items
+    if rows != "[" then rows = rows + "," end if
+    rows = rows + "{\"serial\":" + q(item.serial) + ",\"desk\":" + q(item.workspace_id)
+      + ",\"url\":" + q(item.url) + ",\"x\":" + num(item.x) + ",\"y\":" + num(item.y)
+      + ",\"w\":" + num(item.w) + ",\"h\":" + num(item.h) + "}"
+  end for
+  return count + ",\"recent\":" + rows + "]"
+end fn
+
 fn bar_state(desk: session) -> text
   let d = desk.layout
   let mut tabs = "["
@@ -116,7 +129,7 @@ fn bar_state(desk: session) -> text
     + ",\"focus\":" + flag(desk.focus) + ",\"confirm\":" + flag(desk.confirm)
     + ",\"profile\":" + q(desk.identity.name)
     + ",\"recovery\":" + q(desk.recovery_mode) + ",\"recoveryIssue\":" + q(desk.recovery_issue)
-    + ",\"note\":" + q(desk.note) + download_state(desk)
+    + ",\"note\":" + q(desk.note) + download_state(desk) + recent_state(desk)
   let active = find_page(desk, front(d))
   if desk.overlay == "" and desk.marks.problem == "" then
     let saved = page_bookmark(desk)
@@ -149,7 +162,7 @@ fn bar_state(desk: session) -> text
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
-  if desk.overlay == "overview" or desk.overlay == "recovery" then
+  if desk.overlay == "overview" or desk.overlay == "recovery" or desk.overlay == "recent" then
     out = out + ",\"maps\":" + workspace_maps(live_session(desk), false)
   end if
   if desk.preview.is_some() and desk.overlay == "export" then
