@@ -17,7 +17,7 @@ a stalled resize. The standalone preview exits and can be opened again.
 
 Before connecting a website to the engine, qualify these boundaries.
 
-1. Keep a panel responsive during page computation. Show an in-panel
+1. Verify [local document panels](adr/0025-local-document-panels.md) during page computation. Show an in-panel
    failure and allow a restart without losing the workspace or other
    panels. Carry over the worker limits and the checked paint format.
 2. Put fetching and origin decisions in the host. Bind requests to a
