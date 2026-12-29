@@ -59,7 +59,7 @@ check_photon() {
   build_photon test
   local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition recovery profiles bookmarks downloads closed; do
+  for suite in model application workspaces archive composition recovery profiles bookmarks downloads closed links; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
     "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
