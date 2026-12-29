@@ -35,6 +35,8 @@ and run `./photon` inside it. Both use the system GTK 4 and WebKitGTK
 | Find and open a bookmark | Ctrl+B |
 | Review, save or cancel downloads | Ctrl+J |
 | New panel or close the selected panel | Ctrl+T or Ctrl+W |
+| Reopen the last closed web panel | Ctrl+Shift+T |
+| Review recently closed panels | Ctrl+Shift+H |
 | Next or previous panel in this workspace | Ctrl+F6 or Ctrl+Shift+F6 |
 | New workspace or confirm closing a workspace | Ctrl+N or Ctrl+Shift+W |
 | Select a workspace | Alt+1 through Alt+0 |
@@ -44,7 +46,7 @@ and run `./photon` inside it. Both use the system GTK 4 and WebKitGTK
 | Reload or show the local start page | Ctrl+R or Ctrl+H |
 | Stage one panel or compare the front two | Ctrl+Shift+F or Ctrl+Shift+S |
 | Return to the free layout | Escape |
-| Arrange all panels into tiles | Ctrl+Shift+T |
+| Arrange all panels into tiles | Ctrl+Alt+G |
 | Save all workspaces or open a session | Ctrl+S or Ctrl+O |
 | Save selected workspaces | Ctrl+Alt+S |
 | Manage session recovery | Ctrl+Alt+R |
@@ -81,6 +83,20 @@ Use **Move to…** to send a panel to an existing or new workspace.
 **Escape** returns to your desktop.
 
 ![The workspace overview with three live layouts](docs/workspaces.png)
+
+## Recently closed
+
+Press **Ctrl+Shift+T** to reopen a web page in its original workspace at
+its previous size and position. Press **Ctrl+Shift+H** to choose an older
+page. The diagram shows where the panel will open. Use **↑** or **↓** to
+select a page and **Enter** to reopen it.
+
+![Recently closed panels with a preview of the selected panel’s position](docs/recently-closed.png)
+
+Photon remembers up to twelve closed pages in this window. Reopening
+visits the address again. It cannot restore form edits or the page’s
+Back history. See [Recently closed in the Linux guide](docs/linux-package.md#recently-closed)
+for what clears the list.
 
 ## Downloads
 
@@ -326,7 +342,7 @@ use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
 For release checks, test downloads, bookmarks, profiles, recovery after a
-forced exit, panel cycling, tab order, whole-session replacement, selective
+forced exit, panel cycling and reopening, tab order, session replacement, selective
 import and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
 
 ```sh
@@ -335,6 +351,8 @@ python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
 python3 -B tests/recovery.py
 python3 -B tests/navigation.py
+python3 -B tests/reopen.py
+python3 -B tests/recent.py
 python3 -B tests/sessions.py
 python3 -B tests/combine.py
 python3 -B tests/capacity.py
@@ -352,7 +370,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Session recovery](docs/adr/0014-session-recovery.md) ·
 [Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) ·
 [Downloads](docs/adr/0017-approved-downloads.md) · [Debian packaging](docs/adr/0018-debian-desktop.md) ·
-[Portable builds](docs/adr/0019-portable-source-paths.md) · [Contributing](seed.md)
+[Portable builds](docs/adr/0019-portable-source-paths.md) ·
+[Recently closed](docs/adr/0020-reopen-panels.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

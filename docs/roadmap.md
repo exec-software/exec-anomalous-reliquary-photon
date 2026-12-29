@@ -45,9 +45,13 @@ uses [NIL’s source labels](https://github.com/exec-software/exec-nilf/blob/9de
 The Linux package step checks both native binaries for known build roots.
 Exercise it in a normal home directory when either dependency changes.
 
-[Reopening panels](adr/0020-reopen-panels.md) is in development. Check
-that a new visit returns to its original workspace and rectangle without
-replacing other pages or resubmitting a form.
+[Recently closed](adr/0020-reopen-panels.md) keeps up to twelve web
+addresses and free positions in memory for this window. The
+[reopen checks](../tests/reopen.py) verify placement, live neighboring
+pages and a fresh visit after a form submission. The [review checks](../tests/recent.py)
+cover selection, removal, clearing and workspace closure. Test [session
+boundaries](../tests/sessions.py) and [retry at capacity](../tests/capacity.py)
+alongside both keyboard shortcuts.
 
 ## Linux development build
 

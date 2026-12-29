@@ -20,7 +20,8 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
   to resize it. Click a panel in the bottom strip to bring it forward.
   **Ctrl+F6** and **Ctrl+Shift+F6** follow that strip forward and back,
   unrolling the destination and moving keyboard focus with you.
-  **Ctrl+W** closes the selected panel.
+  **Ctrl+W** closes the selected panel. **Ctrl+Shift+T** reopens the last
+  closed web page. **Ctrl+Shift+H** shows [Recently closed](#recently-closed).
 - **Ctrl+N** creates a workspace. Use its pencil to rename it. Switch with
   **Alt+1** through **Alt+0**. **Ctrl+Shift+W** asks before closing a workspace.
 - Drag a workspace title to the highlighted edge of another tab. **Escape**
@@ -32,7 +33,7 @@ Use **Ctrl+L** to enter an address or search. Searches go to DuckDuckGo.
   sends a panel to another workspace or a new one. **Escape** goes back.
 - Double-click a panel title to fill the desk. **Ctrl+Shift+S** puts the
   front two panels side by side. **Escape** restores their positions.
-  **Ctrl+Shift+T** replaces the layout with tiles.
+  **Ctrl+Alt+G** replaces the layout with tiles.
 - **Ctrl+S** saves the whole session. **Ctrl+Alt+S** opens **Save workspaces…**
   with the current workspace checked. Review the addresses, check the
   workspaces you want and choose **Save selected…**. The file includes names,
@@ -56,6 +57,28 @@ as a fresh visit. Use normal mode for sites that submit forms.
 
 Up to twelve panels across ten workspaces share one WebKit session.
 Use this development build for testing.
+
+## Recently closed
+
+Open **Panel → Recently closed…** or press **Ctrl+Shift+H**. Select a
+page to see its address and workspace. The highlighted rectangle shows
+where the panel will return. Reviewing the list makes no web requests.
+Press **Enter** or double-click a row to reopen it. **Delete** removes a
+row. **Clear list** removes all of them. **Escape** returns to your desk.
+
+**Ctrl+Shift+T** reopens the newest entry directly. If twelve panels are
+already open, close a start page or another panel to make room. The entry
+remains available in **Recently closed**. If you closed another web page,
+that page is now first.
+
+Photon remembers the last twelve closed web pages in this window, even
+across workspace renames and moves. It skips start pages and unfinished
+visits. Reopening starts a fresh visit, so the page can look different.
+Photon does not resubmit a form or restore its contents or Back history.
+
+Addresses can contain private information. Closing a workspace removes
+its entries. Quitting or replacing your session clears the list. Adding
+workspaces keeps it. Saved sessions and recovery copies omit the list.
 
 ## Downloads
 

@@ -1,6 +1,6 @@
 # 0020 · Reopen closed panels in their workspaces
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -18,8 +18,8 @@ Ignore empty start pages, failed visits and pending destinations. Release
 the WebView on close as before. Do not store form data, engine history,
 permissions, download approvals, handles or unsubmitted edits.
 
-Offer **Recently closed** for review, individual reopening, removal and
-clearing. **Ctrl+Shift+T** on the desktop reopens the newest entry.
+Offer **Recently closed** on **Ctrl+Shift+H** for review, individual
+reopening, removal and clearing. **Ctrl+Shift+T** on the desktop reopens the newest entry.
 Move **Tile panels** to **Ctrl+Alt+G** and keep its toolbar button.
 Keep global reopening inactive while reviewing another choice.
 
@@ -44,4 +44,11 @@ workspace cleanup under Djinn on the VM and native Linux. Use a loopback
 server and private Xvfb displays to close by button and keyboard, switch
 workspaces, reopen in reverse order and check live page identity and
 position. Check capacity refusal, later retry, review, clearing and
-the new Tile shortcut. Repeat the browsing checks on the Linux package.
+the new Tile shortcut. Test an overview close, a whole replacement that
+reuses workspace IDs and a selective import. Repeat the browsing checks
+on the Linux package.
+
+Run `.execute/djinn.an test` and the Linux suites
+[reopen](../../tests/reopen.py), [recent](../../tests/recent.py),
+[sessions](../../tests/sessions.py) and [capacity](../../tests/capacity.py).
+Use `--package` with the extracted launcher directory for the latter four.
