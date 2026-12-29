@@ -18,6 +18,7 @@ from browser import ROOT, Fixture, PAGES, on_display, routes, xdo
 # A counter held by the live document witnesses cancellation without a reload.
 # The two visibility events distinguish a real review from an ignored Open.
 PAGES.update({
+    "/closed-only": b"Private address",
     "/first": b"First saved page",
     "/second": b"Second saved page",
     "/current": b"""<button style="position:fixed;inset:0;width:100%;height:100%">Count</button>
@@ -119,9 +120,17 @@ def exercise(app, server):
         "sleep", "0.3", "mouseup", "1", "sleep", "0.25")
     click(1154, 46)
     quiet()
+    # Keep a closed address in this window while writing a session.
+    xdo("key", "ctrl+t", "sleep", "0.4")
+    visit("/closed-only")
+    quiet()
+    xdo("key", "ctrl+w")
+    quiet()
     chooser(save=True)
     wait_for(path.is_file, "saved session")
     saved = path.read_bytes()
+    if b"/closed-only" in saved:
+        raise AssertionError("Saved session exposed a recently closed address")
     document = json.loads(saved)
     panels = document["desks"][0]["panels"]
     if not document["light"] or document["schema"] != "photon.session.v1" or [p["url"] for p in panels] != [
@@ -167,6 +176,10 @@ def exercise(app, server):
     click(1091, 750)  # Confirm visiting the reviewed addresses.
     expect("/first", "/second", "/ready/first", "/ready/second")
     quiet()
+    # Replacement reuses the old workspace ID. It must still clear the
+    # window's recent entries, including the one closed after the save.
+    xdo("key", "ctrl+shift+t")
+    quiet()
     xdo("key", "ctrl+r")
     expect("/second", "/ready/second")
     # Re-save under a second name. This checks the restored theme, z order,
@@ -176,6 +189,30 @@ def exercise(app, server):
     wait_for(path.is_file, "restored session")
     if json.loads(path.read_bytes()) != document:
         raise AssertionError("Restoring the session changed the saved layout")
+    # Close the front page from the overview. Adding another copy of
+    # this file must retain the closed entry on the original workspace.
+    xdo("key", "ctrl+e")
+    quiet()
+    click(372, 450)
+    quiet()
+    xdo("key", "Escape")
+    quiet()
+    chooser()
+    quiet()
+    click(1091, 750)  # Add to session.
+    expect("/first", "/second", "/ready/first", "/ready/second")
+    quiet()
+    xdo("key", "ctrl+shift+t")
+    expect("/second", "/ready/second")
+    quiet()
+    path = Path.home() / "Combined.photon"
+    chooser(save=True)
+    wait_for(path.is_file, "combined session")
+    combined = json.loads(path.read_bytes())
+    if (combined["active"] != document["active"] or len(combined["desks"]) != 2
+            or any([p["url"] for p in desk["panels"]] != [origin + "/first", origin + "/second"]
+                   for desk in combined["desks"])):
+        raise AssertionError(f"Reopened in the wrong workspace after import: {combined}")
     xdo("key", "ctrl+q")
     if app.wait(timeout=8) != 0:
         raise AssertionError(f"Photon exited with {app.returncode}")

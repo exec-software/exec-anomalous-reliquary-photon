@@ -964,7 +964,7 @@ function bookmarkReview(state, head, list, actions) {
   input.focus();
   input.select();
 }
-let bookmarkFilter = '';
+let recentSelection = 0;
 function recentList(state, head, list, actions) {
   head.classList.add('bookmark-head','recent-head');
   const heading = add(head,'h2');
@@ -989,20 +989,21 @@ function recentList(state, head, list, actions) {
   add(actions,'span','','hint').innerHTML =
     '<kbd>↑ ↓</kbd> Select <kbd>Enter</kbd> Reopen <kbd>Delete</kbd> Remove';
   key(actions,'Clear list','clear-closed');
-  const buttons = entries.map(entry => {
+  const buttons = entries.map((entry,index) => {
     const name = state.tabs.find(tab => tab[0]===entry.desk)[1];
     const open = 'reopen ' + entry.serial;
     const button = key(results,'',() => button.focus());
     button.tabIndex = -1;
     button.setAttribute('aria-pressed','false');
     button.title = 'Double-click to reopen · ' + entry.url;
-    add(button,'span',String(results.childElementCount).padStart(2,'0'),'initial').setAttribute('aria-hidden','true');
+    add(button,'span',String(index+1).padStart(2,'0'),'initial').setAttribute('aria-hidden','true');
     const label = add(button,'span','','text');
     add(label,'span',title(entry.url),'long');
     add(label,'span',name,'long address');
     add(button,'span').innerHTML = '<svg aria-hidden="true"><use href="#arrow"/></svg>';
     button.ondblclick = () => send(open);
     button.onfocus = () => {
+      recentSelection = index;
       for (const row of buttons) {
         row.tabIndex = row===button ? 0 : -1;
         row.classList.toggle('match',row===button);
@@ -1010,7 +1011,7 @@ function recentList(state, head, list, actions) {
       }
       detail.replaceChildren();
       const space = state.maps.find(d => d.id===entry.desk);
-      const planes = scheme(detail,{panels:[...space.panels,entry]});
+      const planes = scheme(detail,{panels:[...space.panels,{...entry,folded:false}]});
       const panel = planes[planes.length-1];
       panel.classList.add('hot');
       panel.querySelector('b').innerHTML = '<svg><use href="#history"/></svg>';
@@ -1028,15 +1029,17 @@ function recentList(state, head, list, actions) {
     const index = buttons.indexOf(event.target);
     if (index<0) return;
     if (event.key==='Enter') send('reopen ' + entries[index].serial);
-    else if (event.key==='Delete') send('forget ' + entries[index].serial);
-    else if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+    else if (event.key==='Delete') {
+      if (!event.repeat) send('forget ' + entries[index].serial);
+    } else if (event.key==='ArrowDown' || event.key==='ArrowUp') {
       const step = event.key==='ArrowDown' ? 1 : -1;
       buttons[(index+step+buttons.length)%buttons.length].focus();
     } else return;
     event.preventDefault();
   };
-  buttons[0].focus();
+  buttons[Math.min(recentSelection,buttons.length-1)].focus();
 }
+let bookmarkFilter = '';
 function bookmarkLibrary(state, head, list, actions) {
   head.classList.add('bookmark-head');
   const heading = add(head,'h2');
@@ -1316,6 +1319,7 @@ function review(state, head, list, actions) {
 }
 function overlay(state) {
   const area = el('overlay'), browse = state.overlay==='overview';
+  if (state.overlay!=='recent') recentSelection = 0;
   area.hidden = !state.overlay;
   area.classList.toggle('browse',browse);
   for (const id of ['bar','notice','footbar']) el(id).inert = !!state.overlay;
