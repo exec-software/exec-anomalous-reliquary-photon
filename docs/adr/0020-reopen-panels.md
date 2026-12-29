@@ -23,6 +23,11 @@ reopening, removal and clearing. **Ctrl+Shift+T** on the desktop reopens the new
 Move **Tile panels** to **Ctrl+Alt+G** and keep its toolbar button.
 Keep global reopening inactive while reviewing another choice.
 
+When closing the selected panel from the keyboard or menu, first move
+GTK focus to the persistent toolbar. Detaching a focused website can
+otherwise lose the next shortcut during teardown. The toolbar remains
+mounted even when the workspace becomes empty.
+
 Return to the original workspace by identity, even after a rename or
 reorder. Open an unfolded panel in front at its stored rectangle with a
 fresh identity. Reserve the new view before changing selection or
@@ -43,7 +48,9 @@ Exercise entry validation, eviction, geometry, stale selections and
 workspace cleanup under Djinn on the VM and native Linux. Use a loopback
 server and private Xvfb displays to close by button and keyboard, switch
 workspaces, reopen in reverse order and check live page identity and
-position. Check capacity refusal, later retry, review, clearing and
+position. Send Close and New back to back on a full desk. Verify that
+cycling back from the new start page focuses the previous website.
+Check capacity refusal, later retry, review, clearing and
 the new Tile shortcut. Test an overview close, a whole replacement that
 reuses workspace IDs and a selective import. Repeat the browsing checks
 on the Linux package.

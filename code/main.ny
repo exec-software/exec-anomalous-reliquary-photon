@@ -198,6 +198,12 @@ fn act(ui: shell, desk: session, command: text) -> text
     end if
     return ""
   end if
+  # Keep GTK's shortcut target mounted while the focused website and its
+  # caption are detached. A second shortcut can arrive during teardown.
+  if command == "close" and desk.overlay == "" and front(desk.layout) != 0 then
+    let focused = focus_widget(ui.bar.slot)
+    if focused.is_error() then return focused.unwrap_error() end if
+  end if
   return dispatch(desk, command)
 end fn
 

@@ -139,10 +139,14 @@ def exercise(edition, command, server):
 
             # Close the penultimate tile and fill its slot with Home. At
             # capacity Reopen must leave the original last page untouched.
-            # Its click is the next expected event, ahead of any new visit.
+            # Send New immediately as the focused WebView is being removed.
             click_tile(LIMIT - 1, 3)
             xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+w",
-                "key", "ctrl+t", "sleep", "2", "key", "ctrl+shift+t", "sleep", "1.25")
+                "key", "ctrl+t", "sleep", "2", "key", "ctrl+shift+F6", "sleep", "1.5", "key", "m")
+            # Only a new Home panel has p12 as its predecessor. If GTK
+            # lost New during teardown, this key would reach p10 instead.
+            expect(f"/key/p{LIMIT}")
+            xdo("key", "ctrl+shift+t", "sleep", "1.25")
             click_tile(LIMIT, 3)
 
             # Cycle from the last web page to the newer blank. Closing Home
