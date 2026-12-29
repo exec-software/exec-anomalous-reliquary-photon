@@ -12,7 +12,7 @@ and [native canvas reflow](../tests/engine_preview.py) on both execution routes.
 
 Before connecting a website to the engine, qualify these boundaries.
 
-1. Run a disposable worker under OS restrictions. Give it document bytes,
+1. Qualify the [Linux page worker](adr/0024-linux-page-worker.md). Give it document bytes,
    enforce aggregate CPU, elapsed time, memory and output budgets, validate
    its paint messages and recover from termination without losing other panels.
 2. Put fetching and origin decisions in the host. Bind requests to a
