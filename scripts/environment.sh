@@ -26,7 +26,7 @@ require_provider() {
   [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
     fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
 }
-# Check the two ELF payloads before either package format publishes files.
+# Check the ELF payloads before either package format publishes files.
 # Look for both the configured paths and their resolved SDK generations.
 check_package_paths() {
   local dir resolved binary
@@ -61,4 +61,15 @@ build_inputs() {
 current_build() {
   [[ -x $out/photon.native && -s $out/photon.nil && -d $void/imports &&
      -f $out/inputs && $(<"$out/inputs") = "$stamp" ]]
+}
+
+# The local engine has no WebView, Dimension or browser asset inputs.
+engine_dir=$void/engine
+engine_inputs() {
+  engine_stamp=$(sha256sum code/engine.ny code/photon/engine/*.ny nil.engine.nildata \
+    djinn.photon.nildata scripts/{environment,build}.sh "$NIL_SDK/manifest.json" | sha256sum)
+}
+current_engine() {
+  [[ -x $engine_dir/engine.native && -s $engine_dir/engine.nil && -f $engine_dir/inputs &&
+     $(<"$engine_dir/inputs") = "$engine_stamp" ]]
 }

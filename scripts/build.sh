@@ -5,6 +5,22 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 source scripts/environment.sh
 
+build_engine() {
+  require_sdk
+  engine_inputs
+  if [[ $1 = test ]] && current_engine; then return; fi
+  mkdir -p "$engine_dir"
+  rm -f "$engine_dir/inputs"
+  if ! "$NIL_SDK/nilbuild" build --project nil.engine.nildata --sdk "$NIL_SDK" \
+      --target all --no-bundle >"$engine_dir/compile.log" 2>&1; then
+    cat "$engine_dir/compile.log" >&2
+    exit 1
+  fi
+  [[ -x $engine_dir/engine.native && -s $engine_dir/engine.nil ]] || fail "Missing page engine."
+  printf '%s\n' "$engine_stamp" > "$engine_dir/inputs"
+  echo "Built the Photon page engine for the NIL VM and native Linux." >&2
+}
+
 build_photon() {
   require_sdk
   local module
@@ -58,21 +74,33 @@ run_check() (
 check_photon() {
   python3 -B tests/sdk.py
   build_photon test
-  local suite
   "$DIMENSION_DIR/dimension" reactor "$root/code/photon.nildata"
-  for suite in model application workspaces archive composition recovery profiles bookmarks downloads closed links; do
+  check_suites "$out" model application workspaces archive composition recovery profiles bookmarks downloads closed links
+}
+check_suites() {
+  local output=$1 suite
+  shift
+  local includes=(-I code)
+  if [[ $output = "$out" ]]; then includes+=(-I "$void/imports"); fi
+  for suite in "$@"; do
     local args=()
     if [[ $suite = application ]]; then args=(code/photon.nildata); fi
-    "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" -I code -I "$void/imports" \
-        -o "$out/$suite.nil" "tests/$suite.ny"
-    run_check "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$out/$suite.nil" -- "${args[@]}"
-    "$NIL_SDK/nilassembler" -o "$out/$suite.o" "$out/$suite.nil"
-    "$NIL_SDK/nillinker" -o "$out/$suite.native" "$out/$suite.o"
-    run_check "$out/$suite.native" "${args[@]}"
+    "$NIL_SDK/nilcompiler" -q --no-bundle --sdk-path "$NIL_SDK/nilstd" "${includes[@]}" \
+        -o "$output/$suite.nil" "tests/$suite.ny"
+    run_check "$NIL_SDK/nilinterpreter" --no-ai --strict-bounds "$output/$suite.nil" -- "${args[@]}"
+    "$NIL_SDK/nilassembler" -o "$output/$suite.o" "$output/$suite.nil"
+    "$NIL_SDK/nillinker" -o "$output/$suite.native" "$output/$suite.o"
+    run_check "$output/$suite.native" "${args[@]}"
   done
 }
 case ${1:-} in
-  build) build_photon build ;;
-  test) check_photon ;;
+  build)
+    build_engine build
+    if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then build_photon build; fi ;;
+  test)
+    build_engine test
+    check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page
+    python3 -B tests/engine.py
+    if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then check_photon; fi ;;
   *) fail "Use Djinn build or test." ;;
 esac

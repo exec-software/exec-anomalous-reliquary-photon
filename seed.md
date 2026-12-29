@@ -16,6 +16,14 @@ A directory link at the runtime root breaks the source check. Run
 `./photon sdk` to move an old managed publication inside `nil-sdk/`.
 Use `NIL_SDK` for an external installation.
 
+For [the page engine](docs/engine.md), run `./photon test-engine` from
+a clean checkout before fetching WebView. Keep the engine project free
+of website and toolbar imports. A cached browser build can hide missing
+dependencies. Verify native canvas pixels as well as SVG geometry. A
+comment or font change inside a word must not create a line break.
+Retain original script sources before evaluation, and discard the entire
+private DOM if a later program fails.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

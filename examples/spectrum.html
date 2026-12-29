@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Copyright (C) MMVIII - MMXXVI Execute Software. All rights reserved.
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <title>Light by the numbers</title>
+  <style>
+    body { background: #151820; color: #f9f7ee; margin: 0; padding: 32px }
+    .kicker { color: #93e8ce; font-size: 14px; font-weight: bold }
+    h1 { margin: 0; font-size: 46px }
+    p { color: #c7cdd9; font-size: 18px; margin: 0 }
+    .gap { padding: 8px }
+    .row { background: #242935; color: #161924; font-weight: bold; font-size: 15px }
+    .label { padding: 9px }
+    .space { padding: 3px }
+    .result { background: #242935; padding: 20px }
+    #frequency { font-size: 26px; font-weight: bold }
+    .note { color: #aeb7c8; font-size: 15px }
+  </style>
+</head>
+<body>
+  <div class="kicker">PHOTON  /  FIELD NOTES  01</div>
+  <div class="gap"></div>
+  <h1>Light by the numbers</h1>
+  <div class="gap"></div>
+  <p>Each bar shows one wavelength of visible light. From violet to red, the waves grow longer and their frequency falls.</p>
+  <div class="gap"></div>
+  <div class="row"><div style="background:#b59bfd;width:57%"><div class="label">Violet  ·  400 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#84b5ff;width:66%"><div class="label">Blue  ·  460 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#73dce4;width:70%"><div class="label">Cyan  ·  490 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#92e3ac;width:76%"><div class="label">Green  ·  530 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#f5dc74;width:83%"><div class="label">Yellow  ·  580 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#ffb375;width:86%"><div class="label">Orange  ·  600 nm</div></div></div>
+  <div class="space"></div>
+  <div class="row"><div style="background:#ff8980;width:100%"><div class="label">Red  ·  700 nm</div></div></div>
+  <div class="gap"></div>
+  <section class="result">
+    <div class="kicker">FREQUENCY IN A VACUUM</div>
+    <div class="space"></div>
+    <div id="frequency">600 nm · orange light</div>
+    <div class="space"></div>
+    <div class="note">Divide the speed of light by the wavelength to get the frequency.</div>
+  </section>
+  <script>
+    const wavelength = 600;
+    const frequency = 300000 / wavelength;
+    const output = document.getElementById("frequency");
+    output.textContent = "About " + frequency + " THz at " + wavelength + " nm";
+  </script>
+</body>
+</html>

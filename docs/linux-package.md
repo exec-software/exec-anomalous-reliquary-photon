@@ -58,6 +58,24 @@ as a fresh visit. Use normal mode for sites that submit forms.
 Up to twelve panels across ten workspaces share one WebKit session.
 Use this development build for testing.
 
+## Preview a local file with the Photon engine
+
+Use only trusted local HTML. The experimental engine runs in a separate
+process without an OS sandbox. Live sites continue to use WebKitGTK.
+From an installed package, try the sample with and without inline scripts.
+
+```sh
+photon preview /usr/lib/anomalous-photon/spectrum.html
+photon preview --scripts /usr/lib/anomalous-photon/spectrum.html
+photon render --width 420 /usr/lib/anomalous-photon/spectrum.html > spectrum.svg
+```
+
+In a portable directory use `./photon` and `spectrum.html`. The preview
+uses X11 and EGL. Resize to reflow, scroll with the wheel or Page Down
+and press Escape to close. Rendering to SVG requires no display.
+Scripts default to off. The [engine guide](https://github.com/exec-software/exec-anomalous-reliquary-photon/blob/main/docs/engine.md)
+lists the supported HTML, CSS and JavaScript subsets and limits.
+
 ## Open a link in a new panel
 
 In normal browsing, **Ctrl+click** or **middle-click** an HTTP or HTTPS

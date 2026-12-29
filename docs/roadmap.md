@@ -3,6 +3,32 @@
 The Linux development build is v1-rc.1. Qualifying v1 requires separate
 evidence for the host, the browsing experience and the guest.
 
+## Photon page engine
+
+[The local engine](engine.md) builds a DOM, optionally evaluates inline
+JavaScript, resolves styles and produces a display list. [ADR 0022](adr/0022-page-engine.md)
+keeps this path independent of live browsing. Test [headless output](../tests/engine.py)
+and [native canvas reflow](../tests/engine_preview.py) on both execution routes.
+
+Before connecting a website to the engine, qualify these boundaries.
+
+1. Run a disposable worker under OS restrictions. Give it document bytes,
+   enforce aggregate CPU, elapsed time, memory and output budgets, validate
+   its paint messages and recover from termination without losing other panels.
+2. Put fetching and origin decisions in the host. Bind requests to a
+   document generation, apply policy across redirects and keep profile
+   data outside the worker. Start with offline fixtures and a loopback site.
+3. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
+   scopes and events, text shaping, hit testing and accessibility. Track
+   compatibility against selected Web Platform Tests and Test262 cases.
+4. Send the display list to a Linux panel and a Dimension guest surface.
+   Keep the existing renderer available during qualification. Verify input,
+   navigation, cancellation, resize and teardown on each host.
+
+NIL 08d7349 lacks native scalar conversion. The parser currently encodes
+validated references directly. Check the [framework correction](https://github.com/exec-software/exec-nilf/commit/49977115be31cf199424baa857b7e8edd514fa1a)
+and deferred canvas audio setup together before the next SDK update.
+
 ## Everyday use on Linux
 
 Use Photon on Linux to test Anomalous interactions through Dimension and
@@ -42,7 +68,7 @@ Djinn build as the portable directory. Test the [menu launch](../tests/debian.py
 and [per-user upgrade and rollback](../tests/install_user.py) in a disposable
 home before replacing a daily installation. The [portable build check](adr/0019-portable-source-paths.md)
 uses [NIL’s source labels](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/design/NIL-0244-portable-application-builds.md).
-The Linux package step checks both native binaries for known build roots.
+The Linux package step checks the browser, engine and provider for known build roots.
 Exercise it in a normal home directory when either dependency changes.
 
 [Recently closed](adr/0020-reopen-panels.md) keeps up to twelve web
