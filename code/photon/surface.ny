@@ -159,6 +159,9 @@ fn bar_state(desk: session) -> text
   end if
   if active.is_some() then
     let tab = active.unwrap()
+    if desk.overlay == "" and current_link(tab) != "" then
+      out = out + ",\"link\":" + q(tab.link.serial) + ",\"destination\":" + q(tab.link.destination)
+    end if
     out = out + ",\"back\":" + flag(has_back(tab)) + ",\"forward\":" + flag(has_forward(tab))
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
@@ -285,7 +288,7 @@ pub fn refresh(bar: local_view, desk: session) -> text
   let mut top = 84
   if active.is_some() then
     let tab = active.unwrap()
-    if tab.request != "" or tab.warning != "" then top = top + 38 end if
+    if tab.request != "" or tab.warning != "" or current_link(tab) != "" then top = top + 38 end if
   end if
   let height = bigger(1, desk.height - top - 28)
   for tab in desk.pages
@@ -331,6 +334,8 @@ pub fn refresh(bar: local_view, desk: session) -> text
       if focused.is_error() then return focused.unwrap_error() end if
       bar.last = ""
     end if
+    bar.link_serial = ""
+    if active.is_some() and desk.overlay == "" then bar.link_serial = current_link(active.unwrap()) end if
     let result = paint(bar, bar_state(desk))
     if result != "" then return result end if
     desk.focus = false

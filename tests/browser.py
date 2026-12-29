@@ -407,7 +407,11 @@ def routes(*, native_only=False):
     if len(sys.argv) == 2:
         yield "package", [Path(sys.argv[1]) / "photon"]
         return
-    provider = os.environ.get("NILWEBVIEW_PROVIDER", BUILD.parent / "deps/provider/native/libnilwebview.so")
+    if "NILWEBVIEW_PROVIDER" in os.environ:
+        provider = os.environ["NILWEBVIEW_PROVIDER"]
+    else:
+        revision = (ROOT / "scripts/webview.rev").read_text().strip()
+        provider = BUILD.parent / f"deps/provider-{revision}/native/libnilwebview.so"
     assets = [provider, ROOT / "code/photon.nildata", ROOT / "code/field.html"]
     if not native_only:
         runtime = ROOT / ".execute/djinn-runtime/nil-sdk"

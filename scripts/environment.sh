@@ -13,8 +13,9 @@ else
 fi
 export DIMENSION_DIR=${DIMENSION_DIR:-"$deps/dimension"}
 export NILWEB_SRC=${NILWEB_SRC:-"$deps/web/src"}
-export NILWEBVIEW_SRC=${NILWEBVIEW_SRC:-"$deps/webview/src"}
-export NILWEBVIEW_PROVIDER=${NILWEBVIEW_PROVIDER:-"$deps/provider/native/libnilwebview.so"}
+webview_revision=$(cat "$(dirname "${BASH_SOURCE[0]}")/webview.rev")
+export NILWEBVIEW_SRC=${NILWEBVIEW_SRC:-"$deps/webview-$webview_revision/src"}
+export NILWEBVIEW_PROVIDER=${NILWEBVIEW_PROVIDER:-"$deps/provider-$webview_revision/native/libnilwebview.so"}
 fail() { echo "Photon — $*" >&2; exit 1; }
 
 require_sdk() {
@@ -51,7 +52,7 @@ check_package_paths() {
 # Source launches may reuse the artifacts from a successful Djinn recipe.
 build_inputs() {
   stamp=$({
-    sha256sum photon scripts/*.sh djinn.photon.nildata nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
+    sha256sum photon scripts/*.sh scripts/webview.rev djinn.photon.nildata nil.project.nildata "$NIL_SDK/manifest.json" "$DIMENSION_DIR/dimension"
     find code "$DIMENSION_DIR/code" "$NILWEB_SRC/nilweb" "$NILWEBVIEW_SRC/nilwebview" \
       -type f \( -name '*.ny' -o -name '*.matrix' -o -name '*.nildata' \) -print0 |
       LC_ALL=C sort -z | xargs -0 sha256sum

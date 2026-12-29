@@ -40,6 +40,14 @@ free of file I/O imports.
 
 Keep these boundaries intact when changing navigation.
 
+- [New-panel links](docs/adr/0021-panel-links.md) need both runtime
+  commands and the provider from `scripts/webview.rev`. Check them with
+  a real link gesture. A successful build with an earlier runtime can
+  still leave link review unavailable. Drain source navigation before
+  acting on the serial from the trusted toolbar. A changed viewport
+  means the host made room for a prompt. Wait for the toolbar paint
+  before accepting a shortcut.
+
 - A committed page can still have a pending Dimension operation. Stop and
   drain it before loading a new typed address. Remounting loses history.
 - WebKit can turn a navigation into an attachment. An explicit operation

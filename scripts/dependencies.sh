@@ -39,7 +39,7 @@ valid_sdk() {
 if [ "${1:-deps}" = sdk ]; then
   # The parent revision owns the exact unit list. Keep the SDK separate
   # from Web and WebView so a supplied flat SDK needs no source checkout.
-  revision=9deb08819a5c110c0a2e342130a7b4b9ae28e3d5
+  revision=08d7349d0a4d47c2295b1cfe5ff746521b660500
   runtime=$PWD/.execute/djinn-runtime
   home=$runtime/nil-sdk
   sdk=$home/bin
@@ -50,7 +50,8 @@ if [ "${1:-deps}" = sdk ]; then
     link=$(readlink "$home")
     if ! printf '%s\n' "$link" | grep -Eq '^\.nil-sdk\.store/versions/[0-9a-f]{64}$' ||
        [ "$(readlink -f "$home")" != "$runtime/$link" ] ||
-       { ! valid_sdk "$home" && ! valid_sdk "$home" 48df389d897ee9e1b37909c7af1898496d860786 &&
+       { ! valid_sdk "$home" && ! valid_sdk "$home" 9deb08819a5c110c0a2e342130a7b4b9ae28e3d5 &&
+         ! valid_sdk "$home" 48df389d897ee9e1b37909c7af1898496d860786 &&
          ! valid_sdk "$home" 90ecc754f80c968d79467a7621bfd86791c39acc &&
          ! valid_sdk "$home" 76668871ca2a4da85434397f6640cb777ea52cdb; }; then
       echo "Unmanaged SDK link at $home. Move it aside and use NIL_SDK for an external SDK." >&2
@@ -99,7 +100,10 @@ fi
 
 checkout exec-anomalous-dimension bb1a2f8d15c9bbda7a505a8f590de4335dbd1c49 dimension
 checkout exec-nilf-web ce0c89ba06169b061e9d910c97d866f34ee772fe web
-checkout exec-nilf-webview 7aaa2bb702156daab4988d94e37f02a785e47ae6 webview
-cmake -S "$deps/webview" -B "$deps/provider" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
-cmake --build "$deps/provider" --target nilwebview --parallel "${JOBS:-2}"
-test -s "$deps/provider/native/libnilwebview.so"
+# Each WebView revision owns its matching CMake cache and provider.
+# Upgrading never relocates an older checkout or rebuilds it in place.
+webview_revision=$(cat scripts/webview.rev)
+checkout exec-nilf-webview "$webview_revision" "webview-$webview_revision"
+cmake -S "$deps/webview-$webview_revision" -B "$deps/provider-$webview_revision" -DCMAKE_SKIP_RPATH=ON -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build "$deps/provider-$webview_revision" --target nilwebview --parallel "${JOBS:-2}"
+test -s "$deps/provider-$webview_revision/native/libnilwebview.so"
