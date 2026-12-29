@@ -10,7 +10,8 @@ build_photon() {
   local module
   for module in "$DIMENSION_DIR/code/anomalous.application/open.ny" "$DIMENSION_DIR/code/anomalous.html/open.ny" \
       "$NILWEB_SRC/nilweb/template/render.matrix" "$NILWEBVIEW_SRC/nilwebview/browser.matrix" \
-      "$NILWEBVIEW_SRC/nilwebview/profile.matrix" "$NILWEBVIEW_SRC/nilwebview/download.matrix"; do
+      "$NILWEBVIEW_SRC/nilwebview/profile.matrix" "$NILWEBVIEW_SRC/nilwebview/download.matrix" \
+      "$NILWEBVIEW_SRC/nilwebview/links.matrix"; do
     [[ -f $module ]] || fail "Missing $module. Run ./photon deps or supply the source directories."
   done
   mkdir -p "$out"

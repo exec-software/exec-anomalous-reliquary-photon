@@ -59,7 +59,8 @@ class SDKUpgrade(unittest.TestCase):
     def test_previous_pins_are_preserved_but_do_not_satisfy_the_upgrade(self):
         for pin in ("76668871ca2a4da85434397f6640cb777ea52cdb",
                     "90ecc754f80c968d79467a7621bfd86791c39acc",
-                    "48df389d897ee9e1b37909c7af1898496d860786"):
+                    "48df389d897ee9e1b37909c7af1898496d860786",
+                    "9deb08819a5c110c0a2e342130a7b4b9ae28e3d5"):
             with self.subTest(pin=pin):
                 inode = self.publish_old(revision=pin)
                 # With Git offline, an upgrade must try to fetch the new SDK
