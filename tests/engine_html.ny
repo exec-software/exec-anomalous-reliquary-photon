@@ -74,6 +74,16 @@ fn data_modes()
   check(text_content(bad, 0) == repeat("�", 6), "invalid scalars reached native text")
 end fn
 
+fn scalar_boundaries()
+  # Use literal UTF-8 bytes for the expected values, independent of the SDK converter.
+  let d7ff = from_bytes([237 as u8, 159 as u8, 191 as u8])
+  let e000 = from_bytes([238 as u8, 128 as u8, 128 as u8])
+  let max_scalar = from_bytes([244 as u8, 143 as u8, 191 as u8, 191 as u8])
+  let tree = parsed("<p title='é&#xD7FF;&#xD800;&#xDFFF;&#xE000;界'>π&#x10FFFF;&#x110000;&#0;🚀</p>")
+  check(attribute(tree, 1, "title") == "é" + d7ff + "��" + e000 + "界", "surrogate boundaries in attribute")
+  check(text_content(tree, 1) == "π" + max_scalar + "��🚀", "scalar limit or NUL damaged adjacent text")
+end fn
+
 fn limits()
   for bad in ["<p", "<a x=>", "<a foo='", "<a x='y'z=3>", "<!--", "<!DOCTYPE x>", "</>", "<svg>",
               "<div/>", "<script>ignored", "<style>missing", "<textarea>", "<title>", "<?x?>"]
@@ -102,6 +112,7 @@ fn main() -> i32
   structure()
   omitted_head_end()
   data_modes()
+  scalar_boundaries()
   limits()
   writeln("Photon HTML tokenizer and tree builder passed")
   return 0
