@@ -97,6 +97,21 @@ def exercise(label, command, folder):
         run(bad, refuse=True)
     for width in ("159", "2049", "320px"):
         run(PAGE, "--width", width, refuse=True)
+    # Document line breaks and protocol punctuation are literal input.
+    literal = run("<p>π|a&#127;b\r\n界</p>\n".encode())
+    if "π|a\x7fb 界" not in literal.decode():
+        raise AssertionError(f"{label} lost text at the worker boundary")
+    if label != "VM":
+        if run(b"\n" * 65536) != run(b""):
+            raise AssertionError(f"{label} changed the empty layout at the file limit")
+
+        # Desktop launches may have no inherited standard streams.
+        def detached():
+            for fd in (0, 1, 2):
+                os.close(fd)
+
+        subprocess.run([*command, "render", page.name], cwd=folder, env=env, timeout=15,
+                       preexec_fn=detached, check=True)
     print(f"Photon {label} headless rendering, reflow, script policy and refusals passed", flush=True)
     return quiet[0], wide[0], narrow[0]
 

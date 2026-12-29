@@ -12,10 +12,11 @@ build_engine() {
   mkdir -p "$engine_dir"
   rm -f "$engine_dir/inputs"
   if ! "$NIL_SDK/nilbuild" build --project nil.engine.nildata --sdk "$NIL_SDK" \
-      --target all --no-bundle >"$engine_dir/compile.log" 2>&1; then
+      --target vm --no-bundle >"$engine_dir/compile.log" 2>&1; then
     cat "$engine_dir/compile.log" >&2
     exit 1
   fi
+  bash scripts/link-engine.sh >>"$engine_dir/compile.log" 2>&1 || { cat "$engine_dir/compile.log" >&2; exit 1; }
   [[ -x $engine_dir/engine.native && -s $engine_dir/engine.nil ]] || fail "Missing page engine."
   printf '%s\n' "$engine_stamp" > "$engine_dir/inputs"
   echo "Built the Photon page engine for the NIL VM and native Linux." >&2
@@ -99,7 +100,11 @@ case ${1:-} in
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then build_photon build; fi ;;
   test)
     build_engine test
-    check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page
+    check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page engine_frame
+    for module in sandbox transport; do
+      rustc --edition 2021 -D warnings --test "code/linux/$module.rs" -o "$engine_dir/$module.test"
+      "$engine_dir/$module.test"
+    done
     python3 -B tests/engine.py
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then check_photon; fi ;;
   *) fail "Use Djinn build or test." ;;

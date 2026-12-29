@@ -60,8 +60,11 @@ Use this development build for testing.
 
 ## Preview a local file with the Photon engine
 
-Use only trusted local HTML. The experimental engine runs in a separate
-process without an OS sandbox. Live sites continue to use WebKitGTK.
+Use only trusted local HTML. The experimental engine runs its document
+worker under Linux syscall and resource limits. It needs x86-64 Linux
+with seccomp filtering, `close_range` (Linux 5.9+) and `/proc/self/exe`.
+If worker setup fails, the command exits with an error. Live sites continue
+to use WebKitGTK.
 From an installed package, try the sample with and without inline scripts.
 
 ```sh
