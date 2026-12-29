@@ -27,6 +27,13 @@ tokenizer before calling NIL's scalar converter. [Compare canvas audio
 events](docs/adr/0023-engine-sdk.md) when changing SDKs. A quiet machine
 can hide an unwanted attempt to open the audio device.
 
+The native [Linux worker](docs/adr/0024-linux-page-worker.md) must confirm
+its restrictions before receiving input. Keep the strict VM test route
+on trusted fixtures. Reserve the three standard descriptors before making
+the broker socket pair. A desktop launcher can close all three, which
+once let stdout replace the peer socket and hang the first render.
+Run `tests/engine_worker.py` against both the checkout and extracted build.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

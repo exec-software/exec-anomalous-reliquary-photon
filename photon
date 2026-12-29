@@ -31,6 +31,12 @@ package_photon() {
   cp docs/linux-package.md "$target/readme.md"
   cp notice.md contributors.md license version examples/Optics.photon "$target/"
   cp "$NIL_SDK/LICENSE" "$target/share/licenses/nil"
+  cp scripts/rust-license "$target/share/licenses/rust"
+  local rust_docs
+  rust_docs="$(rustc --print sysroot)/share/doc/rust"
+  if [[ -f "$rust_docs/COPYRIGHT-library.html" ]]; then
+    cp "$rust_docs/COPYRIGHT-library.html" "$target/share/licenses/rust-library.html"
+  fi
   cp "$DIMENSION_DIR/license" "$target/share/licenses/dimension"
   cp "$NILWEB_SRC/../LICENSE" "$target/share/licenses/web"
   cp "$NILWEBVIEW_SRC/../LICENSE" "$target/share/licenses/webview"

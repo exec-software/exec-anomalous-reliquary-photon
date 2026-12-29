@@ -10,11 +10,16 @@ JavaScript, resolves styles and produces a display list. [ADR 0022](adr/0022-pag
 keeps this path independent of live browsing. Test [headless output](../tests/engine.py)
 and [native canvas reflow](../tests/engine_preview.py) on both execution routes.
 
+The [native Linux worker](adr/0024-linux-page-worker.md) receives local
+document bytes, enforces resource limits and sends checked drawing commands.
+[Worker lifecycle tests](../tests/engine_worker.py) cover a forced exit and
+a stalled resize. The standalone preview exits and can be opened again.
+
 Before connecting a website to the engine, qualify these boundaries.
 
-1. Qualify the [Linux page worker](adr/0024-linux-page-worker.md). Give it document bytes,
-   enforce aggregate CPU, elapsed time, memory and output budgets, validate
-   its paint messages and recover from termination without losing other panels.
+1. Keep a panel responsive during page computation. Show an in-panel
+   failure and allow a restart without losing the workspace or other
+   panels. Carry over the worker limits and the checked paint format.
 2. Put fetching and origin decisions in the host. Bind requests to a
    document generation, apply policy across redirects and keep profile
    data outside the worker. Start with offline fixtures and a loopback site.

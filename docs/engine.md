@@ -5,14 +5,17 @@ NIL Framework. The same display list drives a native window and a static
 SVG. Neither path loads the WebView provider. Regular browsing still uses
 WebKitGTK.
 
-**Use trusted local files only.** The engine is experimental. It has no
-OS sandbox or site isolation. Scripts are off by default. The script
+**Use trusted local files only.** The native Linux engine confines document
+processing to a disposable worker. It is experimental and has no site
+isolation or network loader. The VM is an unconfined test reference.
+Scripts are off by default. The script
 interpreter has no host calls for networking, storage, files, clipboard,
 windows, or browser commands. Unsupported programs stop the render.
 
 ## Try it
 
-From a Photon checkout with Djinn and the NIL SDK set up, run these commands.
+From a Photon checkout with Djinn, the NIL SDK, Rust 1.65+ and GNU binutils
+set up, run these commands.
 The first command builds only the engine and runs its tests. No WebView,
 Dimension or NIL Web checkout is required.
 
@@ -98,14 +101,47 @@ small subset of those specifications.
 | CSS | 16,384 bytes, 128 selectors, 131,072 class comparisons |
 | Output | Width 160–2,048 px, height up to 8,192 px, 4,096 paint operations |
 
-These limits bound individual kinds of work. They do not impose a total
-process memory or wall-clock limit.
+## Linux worker
+
+The native `render` and `preview` commands use the same executable for the
+host and a fresh child. The [Linux adapter](../code/linux/host.rs) clears
+the child environment and attaches private input and output channels.
+The [worker policy](../code/linux/sandbox.rs) closes inherited descriptors,
+sets hard resource limits, disables privilege gain and installs a seccomp
+allowlist. Only after the child confirms startup does it receive the
+document bytes. It receives no file path. It cannot open files, create
+sockets, execute programs or allocate executable pages. This route needs
+x86-64 Linux with seccomp filters, `close_range` and `/proc/self/exe`.
+
+The [worker](../code/photon/engine/worker.ny) prepares the document once.
+Each requested width produces one [paint frame](../code/photon/engine/frame.ny).
+The host checks its version, byte lengths, complete record count, colors,
+dimensions, geometry, font limits and text before painting or emitting SVG.
+Only text and solid rectangles cross this boundary. If layout fails at one
+width, a resize can retry. If the worker fails or stalls during a request,
+the command fails and reaps the child. Run the command again to start fresh.
+
+| Worker limit | Budget |
+| --- | --- |
+| CPU time for the document | 8 seconds |
+| Virtual address space | 384 MiB |
+| Initial request including readiness, or each resize | 5 seconds |
+| Total time waiting for active requests | 30 seconds |
+| Frame body | 512 KiB including up to 128 KiB of text |
+| All frame responses including line endings | 16 MiB |
+
+Idle time between resizes does not consume the request time budget.
+These limits cover the worker and its responses. The Linux host still
+owns file input, fonts, display access and final painting. They share the
+same kernel. No remote pages or profile data enter this prototype.
 
 ## Verify
 
 Run `./photon test-engine` for the model tests and the headless executable
 checks. For real pixel, resize, scrolling and exit checks, run
 `python3 -B tests/engine_preview.py` with Pillow, Xvfb, xauth and xdotool
-installed. Both Python tests accept `--package DIR` for an extracted
-portable build. See [ADR 0022](adr/0022-page-engine.md) and
+installed. Run `python3 -B tests/engine_worker.py` to check the actual
+worker limits, forced exit, stalled reflow, cleanup and a fresh preview.
+All three Python tests accept `--package DIR` for an extracted portable
+build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md) and
 [the integration gates](roadmap.md#photon-page-engine).

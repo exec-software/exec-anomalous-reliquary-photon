@@ -58,7 +58,7 @@ def check_package(deb, root):
     require(reported.strip() == release, "Wrong launcher version")
     for name in ("lib/photon", "lib/engine", "spectrum.html", "lib/libnilwebview.so", "share/field.html", "share/photon.nildata",
                  "notice.md", "license", "contributors.md", "readme.md", "share/licenses/nil",
-                 "share/licenses/web", "share/licenses/webview", "share/licenses/dimension"):
+                 "share/licenses/rust", "share/licenses/web", "share/licenses/webview", "share/licenses/dimension"):
         require((payload / name).stat().st_size, f"Empty package file {name}")
     docs = usr / "share/doc" / PACKAGE
     require((docs / "copyright").read_bytes() == (payload / "license").read_bytes(), "Wrong copyright notice")
