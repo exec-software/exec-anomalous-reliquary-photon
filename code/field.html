@@ -586,6 +586,7 @@ let current, draft = null, drag = null, selected = -1, address = '', tabKey = ''
 function send(command, state=current) {
   if (state) window.nilwebview.post(state.epoch + '|' + (state.id || state.active) + '|' + command);
 }
+function localTitle(id) { return 'Local document ' + id }
 function title(url) {
   if (!url) return 'Start page';
   try {
@@ -753,7 +754,7 @@ function rail(state) {
   const ordered = state.panels.slice().sort((a,b) => a[0]-b[0]);
   for (const [uid,url,folded,loading,requested,local] of ordered) {
     const button = key(row,'','pick '+uid,'entry' + (uid===state.active ? ' selected':''));
-    const label = local ? 'Local document ' + uid : title(url);
+    const label = local ? localTitle(uid) : title(url);
     button.title = local ? label + ' · Photon engine' : url || label;
     add(button,'span',(folded ? '▴ ' : loading ? '… ' : requested ? '↗ ' : '') + label);
     if (uid === state.active) button.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1480,7 +1481,8 @@ function overview(state, head, list, actions) {
     matches = [];
     for (const desk of data.maps) {
       const pages = desk.panels;
-      const hits = pages.map(page => fits(desk.title+' '+title(page.url)+' '+page.url));
+      const pageTitle = page => page.local ? localTitle(page.id) : title(page.url);
+      const hits = pages.map(page => fits(desk.title+' '+pageTitle(page)+' '+page.url));
       if (!hits.some(Boolean) && !fits(desk.title)) continue;
       const box = add(list,'section','','space'+(desk.id===data.desk?' active':''));
       const open = key(box,'','desk '+desk.id,'open');
@@ -1493,7 +1495,7 @@ function overview(state, head, list, actions) {
       if (!pages.length) matches.push({line:open,button:open,identity:desk.id});
       for (let i=pages.length-1; i>=0; i--) {
         if (!hits[i]) continue;
-        const page = pages[i], label = title(page.url);
+        const page = pages[i], label = pageTitle(page);
         const cmd = 'map '+desk.id+' '+page.id+' ';
         const line = add(box,'div','','target');
         const jump = key(line,'',cmd+'jump','long');
@@ -1577,7 +1579,7 @@ function desktop(state) {
   bookmark.setAttribute('aria-pressed',String(!!state.bookmarked));
   bookmark.title = (state.bookmarked ? 'Edit bookmark' : 'Bookmark this page') + ' (Ctrl+D)';
   bookmark.setAttribute('aria-label',bookmark.title);
-  el('reload').disabled = !url && !local;
+  el('reload').disabled = local ? !state.localFiles : !url;
   el('reload').title = local ? 'Restart local renderer (Ctrl+R)' : 'Reload (Ctrl+R)';
   el('reload').setAttribute('aria-label',local ? 'Restart local renderer' : 'Reload');
   el('reload').hidden = busy;
@@ -1677,7 +1679,7 @@ reader.addEventListener('scroll',queuePaint,{passive:true});
 new ResizeObserver(queuePaint).observe(reader);
 function panel(state) {
   const doc = state.document, frame = doc?.status === 'ready' && doc.frame;
-  const label = doc ? 'Local document ' + state.id : title(state.url);
+  const label = doc ? localTitle(state.id) : title(state.url);
   el('panel').classList.toggle('local',!!doc);
   el('engine-tag').hidden = !doc;
   el('engine-tag').title = doc?.scripts ? 'Photon engine · Inline scripts enabled' : 'Photon engine · Scripts off';
@@ -1703,12 +1705,13 @@ function panel(state) {
   el('field').hidden = state.folded || !!frame || (!!state.url && !waiting && !state.problem);
   el('start').hidden = el('foot').hidden = !start;
   el('result').hidden = start || !!frame;
-  el('retry').hidden = waiting;
+  el('retry').hidden = waiting || (!!doc && !state.localFiles);
   el('retry').textContent = doc ? 'Restart' : 'Try again';
   if (doc) {
     const layout = doc.status === 'layout';
     el('status').textContent = waiting ? 'Opening document' : layout ? 'Layout unavailable' : 'Preview stopped';
-    el('detail').textContent = waiting ? '' : layout ? 'Resize this panel to try another width.' :
+    el('detail').textContent = !state.localFiles ? 'Open a new window to restart the local engine.' :
+      waiting ? '' : layout ? 'Resize this panel to try another width.' :
       'Restart the local renderer to try again.';
   } else {
     el('status').textContent = waiting ? 'Opening ' + label : 'Page unavailable';

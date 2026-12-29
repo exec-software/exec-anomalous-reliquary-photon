@@ -133,7 +133,7 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
       desk.focus = false
       invalidate(desk)
     end if
-    desk.note = if has_documents(desk) then "Session saved. Local documents reopen as Start pages."
+    desk.note = if action == "save" and has_documents(desk) then "Session saved. Local documents reopen as Start pages."
       else "Session saved." end if
   end if
 end fn

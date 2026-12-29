@@ -53,7 +53,7 @@ end fn
 
 # The overview follows live pages. Save review uses a frozen copy and
 # marks an unsupported address as null, distinct from a blank start page.
-fn workspace_maps(desk: saved_session, saving: bool) -> text
+fn workspace_maps(desk: saved_session, live: Option<session>) -> text
   let mut out = "["
   let mut i = 0
   for space in desk.layout.spaces
@@ -68,11 +68,15 @@ fn workspace_maps(desk: saved_session, saving: bool) -> text
       let mut url = "null"
       for page in desk.pages
         if page.id == item.id then
-          if not saving or page.url == "" or web_address(page.url).is_ok() then url = q(page.url) end if
+          if live.is_some() or page.url == "" or web_address(page.url).is_ok() then url = q(page.url) end if
           break
         end if
       end for
-      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + url
+      # Only live maps use the running panel IDs. Exports have new IDs
+      # and always preview the Start pages that the file will restore.
+      let mut local = false
+      if live.is_some() then local = find_page(live.unwrap(), item.id).unwrap().local_doc.is_some() end if
+      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + url + ",\"local\":" + flag(local)
         + ",\"folded\":" + flag(item.folded) + ",\"x\":" + num(item.x) + ",\"y\":" + num(item.y)
         + ",\"w\":" + num(item.w) + ",\"h\":" + num(item.h) + "}"
     end for
@@ -167,12 +171,12 @@ fn bar_state(desk: session) -> text
       + ",\"request\":" + q(tab.request) + ",\"warning\":" + q(tab.warning)
   end if
   if desk.overlay == "overview" or desk.overlay == "recovery" or desk.overlay == "recent" then
-    out = out + ",\"maps\":" + workspace_maps(live_session(desk), false)
+    out = out + ",\"maps\":" + workspace_maps(live_session(desk), Option.Some(desk))
   end if
   if desk.preview.is_some() and desk.overlay == "export" then
     let frozen = desk.preview.unwrap()
     out = out + ",\"preview\":{\"active\":" + q(frozen.layout.strip.active)
-      + ",\"desks\":" + workspace_maps(frozen, true) + "}"
+      + ",\"desks\":" + workspace_maps(frozen, Option.None) + "}"
   else if desk.preview.is_some() then
     let review = encode_session(desk.preview.unwrap())
     if review.is_ok() then out = out + ",\"preview\":" + review.unwrap() end if
@@ -182,7 +186,7 @@ end fn
 
 fn card_state(desk: session, tab: page, item: pane, height: i32) -> text
   let mut local = ""
-  if tab.local_doc.is_some() then local = ",\"document\":" + document_state(tab.local_doc.unwrap()) end if
+  if tab.local_doc.is_some() then local = ",\"localFiles\":" + flag(desk.local_files) + ",\"document\":" + document_state(tab.local_doc.unwrap()) end if
   return common(desk, tab.id) + local + ",\"url\":" + q(address_of(tab))
     + ",\"waiting\":" + flag(tab.busy) + ",\"problem\":" + q(tab.problem)
     + ",\"folded\":" + flag(item.folded) + ",\"field\":[" + num(desk.width) + "," + num(height)
@@ -238,7 +242,7 @@ fn project(desk: session, tab: page, item: pane, top: i32, height: i32) -> text
   if placed != "" then return placed end if
   let frame = fit(tab.stack, tab.face.slot, 0, 0, w, h)
   if frame != "" then return frame end if
-  if tab.local_doc.is_some() and not item.folded and h > 43 and w > 8 then
+  if desk.local_files and tab.local_doc.is_some() and not item.folded and h > 43 and w > 8 then
     size_document(tab.local_doc.unwrap(), w - 6)
   end if
   let show_web = not item.folded and visible_page(tab) and h > 43 and w > 8
