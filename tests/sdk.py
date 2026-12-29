@@ -1,6 +1,6 @@
 # Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Exercise Photon’s previous SDK layout without fetching or compiling anything."""
+"""Check SDK migration and package path refusals without network access."""
 
 import json
 import os
@@ -38,7 +38,7 @@ class SDKUpgrade(unittest.TestCase):
     def upgrade(self):
         return subprocess.run(
             ["sh", "scripts/dependencies.sh", "sdk"], cwd=self.root,
-            env=dict(os.environ, GIT_ALLOW_PROTOCOL="", NIL_RUN_TESTS="OFF"),
+            env=dict(os.environ, GIT_ALLOW_PROTOCOL="", NIL_RUN_TESTS="OFF", LC_ALL="C"),
             capture_output=True, text=True, timeout=15,
         )
 
@@ -56,14 +56,28 @@ class SDKUpgrade(unittest.TestCase):
         self.assertTrue(self.sdk.is_symlink())
         self.assertEqual(self.sdk.stat().st_ino, inode)
 
-    def test_previous_pin_is_preserved_but_does_not_satisfy_the_upgrade(self):
-        inode = self.publish_old(revision="76668871ca2a4da85434397f6640cb777ea52cdb")
-        # Git is offline in this fixture. A real upgrade must try to fetch
-        # the new source instead of reporting success with the old SDK.
+    def test_previous_pins_are_preserved_but_do_not_satisfy_the_upgrade(self):
+        for pin in ("76668871ca2a4da85434397f6640cb777ea52cdb",
+                    "90ecc754f80c968d79467a7621bfd86791c39acc",
+                    "48df389d897ee9e1b37909c7af1898496d860786"):
+            with self.subTest(pin=pin):
+                inode = self.publish_old(revision=pin)
+                # With Git offline, an upgrade must try to fetch the new SDK
+                # instead of reporting success with the old publication.
+                result = self.upgrade()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Moved the existing Photon development SDK", result.stdout)
+                self.assertEqual((self.sdk / "bin").stat().st_ino, inode)
+                shutil.rmtree(self.sdk)
+
+    def test_prior_source_checkout_is_never_replaced(self):
+        old = self.root / ".execute/djinn-void/deps/nilf"
+        old.mkdir(parents=True)
+        (old / "notes").write_text("preserve this checkout")
         result = self.upgrade()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Moved the existing Photon development SDK", result.stdout)
-        self.assertEqual((self.sdk / "bin").stat().st_ino, inode)
+        self.assertIn("transport", result.stderr)
+        self.assertEqual((old / "notes").read_text(), "preserve this checkout")
 
     def test_manual_sdk_and_external_link_stay_in_place(self):
         external = self.root / "external"
@@ -76,6 +90,56 @@ class SDKUpgrade(unittest.TestCase):
         external.rename(self.sdk)
         self.assertNotEqual(self.upgrade().returncode, 0)
         self.assertEqual(list(self.sdk.iterdir()), [self.sdk / "nilbuild"])
+
+
+class PackagePaths(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="photon package ")
+        self.addCleanup(folder.cleanup)
+        base = Path(folder.name)
+        self.project = base / "checkout [1]"
+        self.project.mkdir()
+        self.sdk = base / "sdk"
+        self.generation = base / "sdk.store/generation"
+        self.generation.mkdir(parents=True)
+        self.sdk.symlink_to(self.generation)
+        self.web = base / "web"
+        self.web.mkdir()
+        self.browser = base / "photon.native"
+        self.provider = base / "libnilwebview.so"
+        self.browser.write_bytes(b"\0main.ny:42\0")
+        self.provider.write_bytes(b"\0provider.cpp\0")
+
+    def check_paths(self):
+        recipe = Path(__file__).resolve().parents[1] / "scripts/environment.sh"
+        return subprocess.run(
+            ["bash", "-euc", 'source "$1"; check_package_paths "$2" "$3"', "test",
+             recipe, self.browser, self.provider], cwd=self.project,
+            env=dict(os.environ, NIL_SDK=self.sdk, DIMENSION_DIR=self.web,
+                     NILWEB_SRC=self.web, NILWEBVIEW_SRC=self.web),
+            capture_output=True, text=True, timeout=10)
+
+    def test_labels_and_similar_directory_names_are_allowed(self):
+        self.browser.write_bytes(b"main.ny:42\0" + os.fsencode(self.sdk) + b"-other/file")
+        result = self.check_paths()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_paths_after_binary_data_refuse_either_object(self):
+        for obj in (self.browser, self.provider):
+            original = obj.read_bytes()
+            for directory in (self.project, self.sdk, self.generation, self.web):
+                with self.subTest(binary=obj.name, root=directory):
+                    obj.write_bytes(original + os.fsencode(directory / "module.ny") + b"\0")
+                    result = self.check_paths()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(obj.name + " contains a local build path", result.stderr)
+            obj.write_bytes(original)
+
+    def test_missing_object_fails_closed(self):
+        self.provider.unlink()
+        result = self.check_paths()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Cannot check build paths", result.stderr)
 
 
 if __name__ == "__main__":

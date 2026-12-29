@@ -25,6 +25,24 @@ require_provider() {
   [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
     fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
 }
+# Check the two ELF payloads before either package format publishes files.
+# Look for both the configured paths and their resolved SDK generations.
+check_package_paths() {
+  local dir resolved binary
+  local -a prefixes=()
+  for dir in "$root" "$NIL_SDK" "$DIMENSION_DIR" "$NILWEB_SRC" "$NILWEBVIEW_SRC"; do
+    resolved=$(realpath -e -- "$dir") || fail "Cannot resolve build directory $dir."
+    if [[ $dir = /* && $dir != / ]]; then prefixes+=(-e "${dir%/}/"); fi
+    if [[ $resolved != / && $resolved != "$dir" ]]; then prefixes+=(-e "$resolved/"); fi
+  done
+  for binary in "$@"; do
+    if LC_ALL=C grep -aFq "${prefixes[@]}" -- "$binary"; then
+      fail "$(basename "$binary") contains a local build path. Refresh the SDK or rebuild the provider before packaging."
+    elif [[ $? != 1 ]]; then
+      fail "Cannot check build paths in $binary."
+    fi
+  done
+}
 # Source launches may reuse the artifacts from a successful Djinn recipe.
 build_inputs() {
   stamp=$({
