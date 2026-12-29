@@ -3,6 +3,14 @@
 The Linux development build is v1-rc.1. Qualifying v1 requires separate
 evidence for the host, the browsing experience and the guest.
 
+## Photon page engine
+
+[ADR 0022](adr/0022-page-engine.md) starts a stand-alone Ny engine for
+local fixtures. The first milestone is an independently testable path
+from HTML through the DOM, optional script evaluation and CSS to layout
+and painting. Keep it separate from live websites until the resource,
+isolation and compatibility gates are met.
+
 ## Everyday use on Linux
 
 Use Photon on Linux to test Anomalous interactions through Dimension and
