@@ -30,9 +30,18 @@ use a [restricted worker](docs/adr/0024-linux-page-worker.md) for document
 processing. Live websites remain on WebKitGTK.
 
 ```sh
+./photon panel --scripts examples/spectrum.html
 ./photon preview --scripts examples/spectrum.html
 ./photon render --width 420 examples/spectrum.html > spectrum.svg
 ```
+
+The first command opens a temporary Linux workspace. **Ctrl+Alt+O**
+adds a document with scripts off. **Ctrl+T** opens a regular browser panel
+and **Ctrl+Shift+S** pairs them. **Ctrl+R** restarts the selected local
+renderer from its in-memory copy. A saved session restores that slot as
+a Start page. [How document panels work](docs/engine.md#workspace-panels).
+
+![The spectrum sample rendered by Photon in a temporary Linux workspace](docs/document-panel.png)
 
 Run `./photon test-engine` with the NIL SDK, Rust compiler and GNU binutils.
 This Djinn target works without a WebView provider or the browser's web
@@ -379,6 +388,7 @@ session replacement, selective import and full live panel capacity.
 The full capacity test needs enough memory for 25 mounted WebViews.
 
 ```sh
+python3 -B tests/document_panels.py
 python3 -B tests/downloads.py
 python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
@@ -408,7 +418,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Portable builds](docs/adr/0019-portable-source-paths.md) ·
 [Recently closed](docs/adr/0020-reopen-panels.md) ·
 [New-panel links](docs/adr/0021-panel-links.md) · [Page engine](docs/adr/0022-page-engine.md) ·
-[Linux worker](docs/adr/0024-linux-page-worker.md) · [Contributing](seed.md)
+[Linux worker](docs/adr/0024-linux-page-worker.md) ·
+[Document panels](docs/adr/0025-local-document-panels.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

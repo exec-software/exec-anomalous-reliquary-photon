@@ -15,18 +15,20 @@ document bytes, enforces resource limits and sends checked drawing commands.
 [Worker lifecycle tests](../tests/engine_worker.py) cover a forced exit and
 a stalled resize. The standalone preview exits and can be opened again.
 
+[Local document panels](adr/0025-local-document-panels.md) now use those
+workers inside the temporary Linux workspace. [The paired-panel test](../tests/document_panels.py)
+checks that a live page keeps responding through a sibling renderer's
+exit, timeout and restart. Local slots reopen as Start pages.
+
 Before connecting a website to the engine, qualify these boundaries.
 
-1. Verify [local document panels](adr/0025-local-document-panels.md) during page computation. Show an in-panel
-   failure and allow a restart without losing the workspace or other
-   panels. Carry over the worker limits and the checked paint format.
-2. Put fetching and origin decisions in the host. Bind requests to a
+1. Put fetching and origin decisions in the host. Bind requests to a
    document generation, apply policy across redirects and keep profile
    data outside the worker. Start with offline fixtures and a loopback site.
-3. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
+2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
    scopes and events, text shaping, hit testing and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.
-4. Send the display list to a Linux panel and a Dimension guest surface.
+3. Draw checked frames on a native Dimension surface on Linux and the guest.
    Keep the existing renderer available during qualification. Verify input,
    navigation, cancellation, resize and teardown on each host.
 

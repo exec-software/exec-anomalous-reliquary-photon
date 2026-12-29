@@ -1,6 +1,6 @@
 # 0025 · Render trusted local documents in workspace panels
 
-Proposed for Linux development on 2026-12-28.
+Accepted for Linux development on 2026-12-28.
 
 ## Problem
 
@@ -24,6 +24,20 @@ Only accept a checked frame from the matching worker at the requested
 width. The Linux broker handles worker requests independently. One
 stalled worker cannot hold up the event loop or a sibling's queue.
 
+The native shell connects to a private broker before GTK starts. A small
+[Linux startup hook](../../code/linux/channel.rs) marks the two standard
+descriptors close-on-exec so web processes cannot inherit the connection.
+Normal launches do not open a connection. Djinn links the hook only into
+the native shell. The strict VM still exercises the Ny frame checks.
+
+The [broker](../../code/linux/panels.rs) takes a generation number, a
+script flag, the exact byte count and viewport width, followed by bytes.
+A resize supersedes pending work. Each worker has one response slot.
+The shell polls for one result at a time in round-robin order. A terminal
+failure retires that generation even during a resize. A layout refusal
+can retry at a new width. Closing the socket interrupts reads and reaps
+the children. Losing the broker requires a fresh window.
+
 The existing trusted Lambda panel uses a scrollable canvas to draw
 validated rectangles and literal glyph runs. Photon owns HTML, script,
 style and layout. Only the built-in controls own browser commands.
@@ -43,3 +57,9 @@ document next to a loopback page, terminate its renderer and verify
 that the other panel keeps its page and interaction state. Restart the
 document, resize and close the workspace. Check stale frames, malformed
 messages, private file handling and ordinary browser regressions.
+
+Run `./photon test-engine` for [frame admission](../../tests/engine_document.ny)
+and broker tests. Run `python3 -B tests/document_panels.py` on Linux, then
+repeat with `--package DIR`. The test removes the original file, kills a
+renderer, stops the next during resize and checks a live counter in the
+other panel. Run `python3 -B tests/browser.py` for regular browsing.

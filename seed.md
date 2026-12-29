@@ -34,6 +34,14 @@ the broker socket pair. A desktop launcher can close all three, which
 once let stdout replace the peer socket and hang the first render.
 Run `tests/engine_worker.py` against both the checkout and extracted build.
 
+For [workspace panels](docs/adr/0025-local-document-panels.md), keep
+renderer generations independent of reusable panel IDs. A crash can
+arrive after a resize. A terminal error still retires the worker, while
+a frame for an old width must be ignored. Never infer a file or a script
+permission from a session address. Use `tests/document_panels.py` on the
+native build and its extracted package. Check a live counter alongside
+a stopped renderer to detect event loop stalls.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

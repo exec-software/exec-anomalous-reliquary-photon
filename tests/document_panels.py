@@ -4,6 +4,7 @@
 
 from contextlib import suppress
 from http.server import ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -91,8 +92,31 @@ def interrupt(broker, pid, fault):
         os.close(descriptor)
 
 
+def save_session(window, source, website):
+    # The fresh GTK profile defaults to Session.photon in the private HOME.
+    path = Path.home() / "Session.photon"
+    xdo("key", "ctrl+s")
+    dialog = xdo("search", "--sync", "--onlyvisible", "--name",
+                 "^Save session with page addresses$")
+    xdo("windowfocus", "--sync", dialog, "sleep", "0.45", "key", "Return")
+    deadline = time.monotonic() + 12
+    while not path.is_file():
+        if time.monotonic() >= deadline:
+            raise AssertionError("Photon did not save the session")
+        time.sleep(0.08)
+    xdo("windowfocus", "--sync", window)
+    contents = path.read_bytes()
+    saved = json.loads(contents)
+    panels = saved["desks"][0]["panels"]
+    if len(panels) != 2 or {p["id"]: p["url"] for p in panels} != {1: "", 2: website}:
+        raise AssertionError(f"Unexpected saved panel addresses: {panels}")
+    fields = {"id", "x", "y", "w", "h", "folded", "url"}
+    private = (source.name.encode(), str(source.parent).encode(), b"Visible light", b"300000")
+    if any(set(p) != fields for p in panels) or any(value in contents for value in private):
+        raise AssertionError("The session exposed local document data")
+
+
 def shutdown(app, broker, worker):
-    check_worker(Path(f"/proc/{worker}"), broker)
     descriptor = os.pidfd_open(broker)
     try:
         xdo("key", "ctrl+q")
@@ -175,12 +199,17 @@ def exercise(launcher, server, *, scripts):
             broker = panel_broker(app.pid)
             worker = renderer_pid(broker)
             if not scripts:
+                check_worker(Path(f"/proc/{worker}"), broker)
+                xdo("key", "ctrl+h")
+                pixels("home", lambda image: not Path(f"/proc/{worker}").exists()
+                       and image.getpixel((490, 205)) != purple)
                 shutdown(app, broker, worker)
                 return
             xdo("key", "ctrl+t")
             pixels("second", lambda image: image.getpixel((490, 245)) != purple)
             xdo("click", "1", "key", "ctrl+a")
-            xdo("type", "--delay", "20", f"http://127.0.0.1:{server.server_port}/counter")
+            website = f"http://127.0.0.1:{server.server_port}/counter"
+            xdo("type", "--delay", "20", website)
             xdo("key", "Return")
             expect("/counter")
             expect("/ready/counter")
@@ -191,6 +220,7 @@ def exercise(launcher, server, *, scripts):
             interrupt(broker, worker, signal.SIGKILL)
             click(2)
             worker = recover(worker, 584, "terminated")
+            save_session(window, source, website)
             click(3)
 
             # A synchronous wait for the new width would block input to
@@ -202,6 +232,7 @@ def exercise(launcher, server, *, scripts):
             if not Path(f"/proc/{worker}").exists():
                 raise AssertionError("The interface waited for the stalled renderer")
             worker = recover(worker, 484, "stalled")
+            check_worker(Path(f"/proc/{worker}"), broker)
             shutdown(app, broker, worker)
         except BaseException:
             if folder := os.environ.get("PHOTON_PANEL_SHOTS"):
@@ -212,7 +243,7 @@ def exercise(launcher, server, *, scripts):
             log.seek(0)
             sys.stderr.write(log.read().decode(errors="replace"))
             raise
-    print("Photon script opt-in, reflow, failure, restart and live web panel passed", flush=True)
+    print("Photon script opt-in, Home, save, reflow, restart and live web panel passed", flush=True)
 
 
 def run_in_xvfb():

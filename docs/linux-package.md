@@ -63,17 +63,25 @@ Use this development build for testing.
 Use only trusted local HTML. The experimental engine runs its document
 worker under Linux syscall and resource limits. It needs x86-64 Linux
 with seccomp filtering, `close_range` (Linux 5.9+) and `/proc/self/exe`.
-If worker setup fails, the command exits with an error. Live sites continue
-to use WebKitGTK.
+If worker setup fails, standalone commands exit with an error and a
+workspace panel shows a recovery message. Live sites use WebKitGTK.
 From an installed package, try the sample with and without inline scripts.
 
 ```sh
+photon panel --scripts /usr/lib/anomalous-photon/spectrum.html
 photon preview /usr/lib/anomalous-photon/spectrum.html
 photon preview --scripts /usr/lib/anomalous-photon/spectrum.html
 photon render --width 420 /usr/lib/anomalous-photon/spectrum.html > spectrum.svg
 ```
 
-In a portable directory use `./photon` and `spectrum.html`. The preview
+In a portable directory try `./photon panel --scripts spectrum.html`.
+The new window starts a temporary workspace. **Ctrl+Alt+O** opens another
+trusted file with scripts off. **Ctrl+R** restarts the selected local
+renderer from memory. To refresh the file from disk, open it again.
+**Home** discards the copy. Saving a session keeps the panel's position
+and restores a Start page there.
+
+For the standalone commands use `./photon` and `spectrum.html`. The preview
 uses X11 and EGL. Resize to reflow, scroll with the wheel or Page Down
 and press Escape to close. Rendering to SVG requires no display.
 Scripts default to off. The [engine guide](https://github.com/exec-software/exec-anomalous-reliquary-photon/blob/main/docs/engine.md)
