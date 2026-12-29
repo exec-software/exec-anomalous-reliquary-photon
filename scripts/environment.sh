@@ -29,8 +29,13 @@ require_provider() {
 # Look for both the configured paths and their resolved SDK generations.
 check_package_paths() {
   local dir resolved binary
-  local -a prefixes=()
-  for dir in "$root" "$NIL_SDK" "$DIMENSION_DIR" "$NILWEB_SRC" "$NILWEBVIEW_SRC"; do
+  local -a prefixes=() roots=("$root" "$NIL_SDK" "$DIMENSION_DIR" "$NILWEB_SRC" "$NILWEBVIEW_SRC")
+  # WebView's Matrix book is under src/. The C++ provider lives in native/.
+  local webview="${NILWEBVIEW_SRC%/}"
+  if [[ -d ${webview%/*}/native ]]; then roots+=("${webview%/*}/native"); fi
+  # A symlink to just the Matrix source can have a different sibling.
+  if [[ -L $webview && -d $webview/../native ]]; then roots+=("$webview/../native"); fi
+  for dir in "${roots[@]}"; do
     resolved=$(realpath -e -- "$dir") || fail "Cannot resolve build directory $dir."
     if [[ $dir = /* && $dir != / ]]; then prefixes+=(-e "${dir%/}/"); fi
     if [[ $resolved != / && $resolved != "$dir" ]]; then prefixes+=(-e "$resolved/"); fi

@@ -105,6 +105,10 @@ class PackagePaths(unittest.TestCase):
         self.sdk.symlink_to(self.generation)
         self.web = base / "web"
         self.web.mkdir()
+        self.webview = base / "renderer/src"
+        self.webview.mkdir(parents=True)
+        self.native = base / "renderer/native"
+        self.native.mkdir()
         self.browser = base / "photon.native"
         self.provider = base / "libnilwebview.so"
         self.browser.write_bytes(b"\0main.ny:42\0")
@@ -116,7 +120,7 @@ class PackagePaths(unittest.TestCase):
             ["bash", "-euc", 'source "$1"; check_package_paths "$2" "$3"', "test",
              recipe, self.browser, self.provider], cwd=self.project,
             env=dict(os.environ, NIL_SDK=self.sdk, DIMENSION_DIR=self.web,
-                     NILWEB_SRC=self.web, NILWEBVIEW_SRC=self.web),
+                     NILWEB_SRC=self.web, NILWEBVIEW_SRC=self.webview),
             capture_output=True, text=True, timeout=10)
 
     def test_labels_and_similar_directory_names_are_allowed(self):
@@ -127,13 +131,26 @@ class PackagePaths(unittest.TestCase):
     def test_paths_after_binary_data_refuse_either_object(self):
         for obj in (self.browser, self.provider):
             original = obj.read_bytes()
-            for directory in (self.project, self.sdk, self.generation, self.web):
+            for directory in (self.project, self.sdk, self.generation, self.web, self.webview):
                 with self.subTest(binary=obj.name, root=directory):
                     obj.write_bytes(original + os.fsencode(directory / "module.ny") + b"\0")
                     result = self.check_paths()
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(obj.name + " contains a local build path", result.stderr)
             obj.write_bytes(original)
+
+    def test_external_provider_uses_sibling_native_sources(self):
+        source = self.native / "src/provider_linux.cpp"
+        self.provider.write_bytes(b"provider\0" + os.fsencode(source) + b"\0")
+        for direction in ("direct", "linked"):
+            if direction == "linked":
+                link = self.project / "external-book"
+                link.symlink_to(self.webview)
+                self.webview = link
+            with self.subTest(direction=direction):
+                result = self.check_paths()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("libnilwebview.so contains a local build path", result.stderr)
 
     def test_missing_object_fails_closed(self):
         self.provider.unlink()
