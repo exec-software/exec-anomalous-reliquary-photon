@@ -18,6 +18,7 @@ package_photon() {
   [[ ! -e $target ]] || fail "Choose a new package directory."
   require_provider
   run_djinn build
+  check_package_paths "$out/photon.native" "$NILWEBVIEW_PROVIDER"
   mkdir "$target"
   mkdir -p "$target/lib" "$target/share/licenses"
   install -m755 scripts/launch.sh "$target/photon"

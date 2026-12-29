@@ -25,6 +25,29 @@ require_provider() {
   [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
     fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
 }
+# Check the two ELF payloads before either package format publishes files.
+# Look for both the configured paths and their resolved SDK generations.
+check_package_paths() {
+  local dir resolved binary
+  local -a prefixes=() roots=("$root" "$NIL_SDK" "$DIMENSION_DIR" "$NILWEB_SRC" "$NILWEBVIEW_SRC")
+  # WebView's Matrix book is under src/. The C++ provider lives in native/.
+  local webview="${NILWEBVIEW_SRC%/}"
+  if [[ -d ${webview%/*}/native ]]; then roots+=("${webview%/*}/native"); fi
+  # A symlink to just the Matrix source can have a different sibling.
+  if [[ -L $webview && -d $webview/../native ]]; then roots+=("$webview/../native"); fi
+  for dir in "${roots[@]}"; do
+    resolved=$(realpath -e -- "$dir") || fail "Cannot resolve build directory $dir."
+    if [[ $dir = /* && $dir != / ]]; then prefixes+=(-e "${dir%/}/"); fi
+    if [[ $resolved != / && $resolved != "$dir" ]]; then prefixes+=(-e "$resolved/"); fi
+  done
+  for binary in "$@"; do
+    if LC_ALL=C grep -aFq "${prefixes[@]}" -- "$binary"; then
+      fail "$(basename "$binary") contains a local build path. Refresh the SDK or rebuild the provider before packaging."
+    elif [[ $? != 1 ]]; then
+      fail "Cannot check build paths in $binary."
+    fi
+  done
+}
 # Source launches may reuse the artifacts from a successful Djinn recipe.
 build_inputs() {
   stamp=$({

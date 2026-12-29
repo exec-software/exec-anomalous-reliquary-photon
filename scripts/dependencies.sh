@@ -39,7 +39,7 @@ valid_sdk() {
 if [ "${1:-deps}" = sdk ]; then
   # The parent revision owns the exact unit list. Keep the SDK separate
   # from Web and WebView so a supplied flat SDK needs no source checkout.
-  revision=48df389d897ee9e1b37909c7af1898496d860786
+  revision=9deb08819a5c110c0a2e342130a7b4b9ae28e3d5
   runtime=$PWD/.execute/djinn-runtime
   home=$runtime/nil-sdk
   sdk=$home/bin
@@ -50,7 +50,8 @@ if [ "${1:-deps}" = sdk ]; then
     link=$(readlink "$home")
     if ! printf '%s\n' "$link" | grep -Eq '^\.nil-sdk\.store/versions/[0-9a-f]{64}$' ||
        [ "$(readlink -f "$home")" != "$runtime/$link" ] ||
-       { ! valid_sdk "$home" && ! valid_sdk "$home" 90ecc754f80c968d79467a7621bfd86791c39acc &&
+       { ! valid_sdk "$home" && ! valid_sdk "$home" 48df389d897ee9e1b37909c7af1898496d860786 &&
+         ! valid_sdk "$home" 90ecc754f80c968d79467a7621bfd86791c39acc &&
          ! valid_sdk "$home" 76668871ca2a4da85434397f6640cb777ea52cdb; }; then
       echo "Unmanaged SDK link at $home. Move it aside and use NIL_SDK for an external SDK." >&2
       exit 1
@@ -77,8 +78,9 @@ if [ "${1:-deps}" = sdk ]; then
       exit 1
     fi
   fi
-  checkout exec-nilf "$revision" nilf
-  cd "$deps/nilf"
+  # A new pin must not replace a previous checkout or its local changes.
+  checkout exec-nilf "$revision" "nilf-$revision"
+  cd "$deps/nilf-$revision"
   git submodule update --init --recursive --checkout --jobs "${JOBS:-4}"
   expected=$(jq -er 'to_entries | sort_by(.key)[] | "\(.value.commit) \(.key)"' nilf.units.json)
   mounted=$(git submodule foreach --quiet 'printf "%s %s\n" "$(git rev-parse HEAD)" "$sm_path"')

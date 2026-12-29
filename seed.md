@@ -22,9 +22,12 @@ can run in a private root. Check the incoming application thoroughly.
 Requiring a working outgoing executable or its old system libraries can
 block rollback when it is most needed. Exercise an interrupted first
 install after desktop registration and a rollback from a damaged build.
-Before distributing a native binary, inspect both objects for developer
-paths. The pinned SDK retains absolute source paths even without an
-explicit request for debug information.
+[Check portable builds](docs/adr/0019-portable-source-paths.md) from a
+normal home directory. The old SDK emitted source paths even without
+debug information. The current SDK uses basename and line by default.
+Check physical paths as well as links. A WebView checkout has separate
+`src` and `native` directories. Checking only the Matrix imports misses
+paths compiled into the C++ provider.
 
 For toolchain changes, start with [NIL source units](docs/adr/0010-nil-source-units.md).
 An empty source directory can be an uninitialized submodule. Use the
