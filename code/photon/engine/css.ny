@@ -17,6 +17,7 @@ pub struct box_style
   bold: bool
   margin: i32
   padding: i32
+  percent: i32
 end struct
 
 # A rule records only successfully parsed declarations. Keeping unspecified
@@ -29,11 +30,12 @@ struct declarations
   weight: i32
   margin: i32
   padding: i32
+  percent: i32
 end struct
 
 fn empty_declarations() -> declarations
   return declarations {
-    display: "", color: "", background: "", size: -1, weight: -1, margin: -1, padding: -1
+    display: "", color: "", background: "", size: -1, weight: -1, margin: -1, padding: -1, percent: -1
   }
 end fn
 
@@ -108,6 +110,13 @@ fn declare_style(values: declarations, pair: text)
       values.background = "transparent"
     else if rgb != "" then
       values.background = rgb
+    end if
+  else if key_name == "width" then
+    if value == "auto" then
+      values.percent = 0
+    else if ends_with(value, "%") and value.len() >= 2 and value.len() <= 4 then
+      let n = pixels(value.substr(0, value.len() - 1) + "px")
+      if n >= 1 and n <= 100 then values.percent = n end if
     end if
   else if key_name == "display" then
     if value == "none" or value == "block" or value == "inline" then values.display = value end if
@@ -243,13 +252,14 @@ fn apply_style(style: box_style, values: declarations)
   if values.size >= 0 then style.size = values.size end if
   if values.weight >= 0 then style.bold = values.weight == 1 end if
   if values.margin >= 0 then style.margin = values.margin end if
+  if values.percent >= 0 then style.percent = values.percent end if
   if values.padding >= 0 then style.padding = values.padding end if
 end fn
 
 fn defaults(tag: text, parent: box_style) -> box_style
   let style = box_style {
     display: "inline", color: parent.color, size: parent.size, bold: parent.bold,
-    background: "", margin: 0, padding: 0
+    background: "", margin: 0, padding: 0, percent: 0
   }
   if tag == "#text" then return style end if
   if tag == "#document" or tag == "html" or tag == "body" or tag == "p" or tag == "div"
@@ -319,7 +329,7 @@ pub fn compute_styles(tree: dom_tree) -> Result<array<box_style>, text>
 
   # DOM indices are append-only. A child's parent has already been styled.
   let root = box_style {
-    display: "block", color: "#000000", background: "", size: 16, bold: false, margin: 0, padding: 0
+    display: "block", color: "#000000", background: "", size: 16, bold: false, margin: 0, padding: 0, percent: 0
   }
   let styles: array<box_style> = []
   # Class selectors add a cross product of rules and whitespace-separated

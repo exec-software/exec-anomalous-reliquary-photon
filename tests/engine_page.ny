@@ -46,6 +46,9 @@ fn main() -> i32
   let span = draw(prepare_page("<p>Welcome to Pho<strong style='background:#123;color:white'>ton</strong>!</p>", false).unwrap(), 160)
   check(span.items.len() == 5 and span.items[1].y == span.items[3].y and span.items[3].y == span.items[4].y, "inline word")
   check(span.items[2].kind == "rect" and span.items[2].color == "#112233" and span.items[3].color == "#ffffff", "inline background")
+  let bars = prepare_page("<div style='width:50%;background:#fff'><div style='width:25%;background:#000'>x</div></div>", false).unwrap()
+  let scaled = draw(bars, 640)
+  check(scaled.items[0].width == 320 and scaled.items[1].width == 80 and draw(bars, 320).items[1].width == 40, "percent reflow")
   let wrapped = draw(prepare_page("<p>" + repeat("λ", 120) + "</p>", false).unwrap(), 160)
   let mut text_out = ""
   for run in wrapped.items

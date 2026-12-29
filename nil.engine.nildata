@@ -1,0 +1,12 @@
+nildata 1
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+object
+  schema is "nil.project.v1"
+  name is "engine"
+  entry is "code/engine.ny"
+  includePaths is an array
+    item is "code"
+  end array
+  outputDirectory is ".execute/djinn-void/engine"
+end object

@@ -24,6 +24,7 @@ pub struct paint_item
 end struct
 
 pub struct display_list
+  paper: text
   width: i32
   height: i32
   items: array<paint_item>
@@ -211,6 +212,11 @@ fn layout_node(f: flow, tree: dom_tree, styles: array<box_style>, id: i32)
     f.left = f.left + style.margin
     f.right = f.right - style.margin
     f.y = f.y + style.margin
+    if style.percent > 0 then
+      let content_width = (outer_right - outer_left) * style.percent / 100
+      let edge = f.left + content_width + 2 * style.padding
+      if edge < f.right then f.right = edge end if
+    end if
     if f.right - f.left <= 2 * style.padding then
       f.problem = "Margins and padding exceed the available width."
       return
@@ -277,7 +283,18 @@ end fn
 pub fn layout_page(tree: dom_tree, styles: array<box_style>, width: i32) -> Result<display_list, text>
   if width < 160 or width > 2048 then return Result.Error("Use a viewport width from 160 to 2,048 pixels.") end if
   if styles.len() != tree.nodes.len() then return Result.Error("Style and DOM inventories differ.") end if
-  let page = display_list { width: width, height: 0, items: [] }
+  # The page background continues below a short body and into its margins.
+  let mut paper = "#ffffff"
+  let mut index = 1
+  while index < tree.nodes.len()
+    let tag = tree.nodes[index].tag
+    if (tag == "html" or tag == "body") and styles[index].display != "none" and styles[index].background != "" then
+      paper = styles[index].background
+      break
+    end if
+    index = index + 1
+  end while
+  let page = display_list { width: width, height: 0, paper: paper, items: [] }
   let f = flow {
     pending: [], page: page, left: 0, right: width, x: 0, y: 0, line_start: 0, largest: 0, space: false,
     regular: advances(false), heavy: advances(true), problem: ""

@@ -6,6 +6,7 @@ caller=$PWD
 cd "$(dirname "$(readlink -f "$0")")"
 source scripts/environment.sh
 djinn=${DJINN:-"$root/.execute/djinn.an"}
+unset PHOTON_BUILD_SCOPE
 
 run_djinn() {
   [[ -x "$djinn" ]] || fail "Use the bundled Djinn or set DJINN to its absolute path."
@@ -18,11 +19,13 @@ package_photon() {
   [[ ! -e $target ]] || fail "Choose a new package directory."
   require_provider
   run_djinn build
-  check_package_paths "$out/photon.native" "$NILWEBVIEW_PROVIDER"
+  check_package_paths "$out/photon.native" "$engine_dir/engine.native" "$NILWEBVIEW_PROVIDER"
   mkdir "$target"
   mkdir -p "$target/lib" "$target/share/licenses"
   install -m755 scripts/launch.sh "$target/photon"
   install -m755 "$out/photon.native" "$target/lib/photon"
+  install -m755 "$engine_dir/engine.native" "$target/lib/engine"
+  install -m644 examples/spectrum.html "$target/spectrum.html"
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
   cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
   cp docs/linux-package.md "$target/readme.md"
@@ -35,6 +38,13 @@ package_photon() {
 case ${1:-run} in
   sdk|deps) [[ $# = 1 ]] || fail "Use ./photon $1 without arguments."; exec sh scripts/dependencies.sh "$1" ;;
   build) run_djinn build; exit ;;
+  test-engine) PHOTON_BUILD_SCOPE=engine run_djinn test; exit ;;
+  render|preview)
+    require_sdk
+    engine_inputs
+    current_engine || PHOTON_BUILD_SCOPE=engine run_djinn build >&2
+    cd "$caller"
+    exec "$engine_dir/engine.native" "$@" ;;
   check|test) run_djinn test; exit ;;
   smoke) require_provider; run_djinn test; exec python3 tests/browser.py ;;
   package)
@@ -52,7 +62,7 @@ case ${1:-run} in
     cd "$caller"
     exec python3 -B "$root/scripts/install_user.py" "$1" "$2" ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | render|preview [--scripts] [--width N] FILE | test-engine | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;

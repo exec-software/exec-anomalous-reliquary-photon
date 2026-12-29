@@ -31,12 +31,13 @@ fn combine(parts: array<text>, first: i32, limit: i32) -> text
 end fn
 
 pub fn paint_svg(page: display_list) -> Result<text, text>
+  if not solid_color(page.paper) then return Result.Error("Invalid canvas color.") end if
   let width = decimal(page.width)
   let height = decimal(page.height)
   let pieces: array<text> = [
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" + width + "\" height=\"" + height
       + "\" viewBox=\"0 0 " + width + " " + height + "\" font-family=\"DejaVu Sans, sans-serif\">\n",
-    "<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>\n"
+    "<rect width=\"100%\" height=\"100%\" fill=\"" + page.paper + "\"/>\n"
   ]
   for item in page.items
     if not solid_color(item.color) then return Result.Error("Invalid paint color.") end if

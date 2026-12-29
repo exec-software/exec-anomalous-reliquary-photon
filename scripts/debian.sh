@@ -30,7 +30,7 @@ cp scripts/debian/control "$stage/debian/"
 cd "$stage"
 find "$payload" -type d -exec chmod 755 {} +
 find "$payload" -type f -exec chmod 644 {} +
-chmod 755 "$payload/photon" "$payload/lib/photon"
+chmod 755 "$payload/photon" "$payload/lib/photon" "$payload/lib/engine"
 mkdir "$tree/DEBIAN" "$tree/usr/bin"
 ln -s "../lib/$package/photon" "$tree/usr/bin/photon"
 entry=$tree/usr/share/applications/$app.desktop
@@ -48,7 +48,7 @@ $package ($version) unstable; urgency=medium
  -- Photon local build <root@localhost>  $(date -uR -d "@$SOURCE_DATE_EPOCH")
 CHANGELOG
 (cd "$tree" && find usr -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum > DEBIAN/md5sums)
-dpkg-shlibdeps "$payload/lib/photon" "$payload/lib/libnilwebview.so"
+dpkg-shlibdeps "$payload/lib/photon" "$payload/lib/engine" "$payload/lib/libnilwebview.so"
 dpkg-gencontrol -P"$tree"
 dpkg-deb --root-owner-group --build "$tree" photon.deb
 # Publish only a complete package. Never follow or replace an existing target.

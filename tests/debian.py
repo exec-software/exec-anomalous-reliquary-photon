@@ -53,9 +53,10 @@ def check_package(deb, root):
     launcher = usr / "bin/photon"
     require(launcher.readlink() == Path("../lib") / PACKAGE / "photon", "Wrong launcher link")
     require(os.access(payload / "lib/photon", os.X_OK), "Native Photon is not executable")
+    require(os.access(payload / "lib/engine", os.X_OK), "Native page engine is not executable")
     reported = subprocess.check_output([launcher, "--version"], text=True, timeout=10)
     require(reported.strip() == release, "Wrong launcher version")
-    for name in ("lib/photon", "lib/libnilwebview.so", "share/field.html", "share/photon.nildata",
+    for name in ("lib/photon", "lib/engine", "spectrum.html", "lib/libnilwebview.so", "share/field.html", "share/photon.nildata",
                  "notice.md", "license", "contributors.md", "readme.md", "share/licenses/nil",
                  "share/licenses/web", "share/licenses/webview", "share/licenses/dimension"):
         require((payload / name).stat().st_size, f"Empty package file {name}")
