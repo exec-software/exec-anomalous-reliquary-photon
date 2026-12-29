@@ -25,9 +25,9 @@ Before connecting a website to the engine, qualify these boundaries.
    Keep the existing renderer available during qualification. Verify input,
    navigation, cancellation, resize and teardown on each host.
 
-NIL 08d7349 lacks native scalar conversion. The parser currently encodes
-validated references directly. Check the [framework correction](https://github.com/exec-software/exec-nilf/commit/49977115be31cf199424baa857b7e8edd514fa1a)
-and deferred canvas audio setup together before the next SDK update.
+[The engine SDK update](adr/0023-engine-sdk.md) moves UTF-8 encoding
+into NIL. The Linux canvas now opens silently. Keep both execution routes
+and the packaged preview in the rendering checks.
 
 ## Everyday use on Linux
 
