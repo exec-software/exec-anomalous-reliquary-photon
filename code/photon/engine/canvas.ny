@@ -71,6 +71,8 @@ fn paint_canvas(window: GameWindow, page: display_list, offset: f64, height: f64
   end for
 end fn
 
+const layout_problem: text = "Unable to lay out this document at the current width."
+
 # A rejected width may recover on the next resize. A broken channel or
 # malformed frame ends the preview without drawing any of that response.
 pub fn request_frame(width: i32) -> Result<display_list, text>
@@ -78,7 +80,7 @@ pub fn request_frame(width: i32) -> Result<display_list, text>
   flush()
   let packet = read_line_option()
   if packet.is_none() then return Result.Error("The page worker stopped.") end if
-  if packet.unwrap() == "L1" then return Result.Error("Try a wider window.") end if
+  if packet.unwrap() == "L1" then return Result.Error(layout_problem) end if
   if packet.unwrap() == "E1" then return Result.Error("The engine could not prepare this document.") end if
   return decode_frame(packet.unwrap(), width)
 end fn
@@ -109,7 +111,7 @@ fn preview_loop(window: GameWindow, tree: Option<dom_tree>, styles: array<box_st
       let next = next_layout(tree, styles, width)
       if next.is_error() then
         issue = next.unwrap_error()
-        if tree.is_none() and issue != "Try a wider window." then return issue end if
+        if tree.is_none() and issue != layout_problem then return issue end if
       else
         page = next.unwrap()
         issue = ""

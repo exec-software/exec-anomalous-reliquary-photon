@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: MIT
 
 //! Linux process adapter for the native Ny entry. The host keeps its PID,
-//! window and file chooser. A fresh, single-threaded executable processes
+//! window and input file. A fresh, single-threaded executable processes
 //! document bytes. The broker bounds the transport before Ny decodes it.
 
 mod sandbox;
+mod transport;
+
+use transport::{receive, send};
 
 use std::ffi::{c_char, c_int, CStr, CString};
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::Shutdown;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, IntoRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -23,54 +27,12 @@ const OUTPUT: usize = 16 * 1024 * 1024;
 extern "C" {
     fn ny_entry(argc: c_int, argv: *mut *mut c_char) -> c_int;
     fn dup2(old_fd: c_int, new_fd: c_int) -> c_int;
-    fn dup(fd: c_int) -> c_int;
-    fn close(fd: c_int) -> c_int;
     fn prctl(option: c_int, ...) -> c_int;
     fn getppid() -> c_int;
 }
 
 fn invalid() -> io::Error {
     io::ErrorKind::InvalidData.into()
-}
-
-fn remaining(deadline: Instant) -> io::Result<Duration> {
-    deadline
-        .checked_duration_since(Instant::now())
-        .filter(|t| !t.is_zero())
-        .ok_or_else(|| io::ErrorKind::TimedOut.into())
-}
-
-// Never let a partial line, NUL, invalid UTF-8 or unbounded read reach NIL.
-// Recompute the absolute deadline even when the peer sends one byte at a time.
-fn receive(peer: &mut UnixStream, deadline: Instant, limit: usize) -> io::Result<Vec<u8>> {
-    let mut result = Vec::new();
-    let mut bytes = [0u8; 8192];
-    loop {
-        peer.set_read_timeout(Some(remaining(deadline)?))?;
-        let n = peer.read(&mut bytes)?;
-        if n == 0 || result.len() + n > limit + 1 || bytes[..n].contains(&0) {
-            return Err(invalid());
-        }
-        result.extend_from_slice(&bytes[..n]);
-        if let Some(end) = bytes[..n].iter().position(|b| *b == b'\n') {
-            if end + 1 != n || std::str::from_utf8(&result).is_err() {
-                return Err(invalid());
-            }
-            return Ok(result);
-        }
-    }
-}
-
-fn send(peer: &mut UnixStream, deadline: Instant, mut bytes: &[u8]) -> io::Result<()> {
-    while !bytes.is_empty() {
-        peer.set_write_timeout(Some(remaining(deadline)?))?;
-        let n = peer.write(bytes)?;
-        if n == 0 {
-            return Err(invalid());
-        }
-        bytes = &bytes[n..];
-    }
-    Ok(())
 }
 
 struct Worker(Child);
@@ -122,7 +84,7 @@ fn serve(host: UnixStream) -> io::Result<Vec<u8>> {
     let mut active = ACTIVE;
     let mut output = OUTPUT;
     let mut start = Instant::now();
-    let (_child, mut peer) = launch(length, scripts)?;
+    let (worker, mut peer) = launch(length, scripts)?;
     let deadline = start + REQUEST;
     if receive(&mut peer, deadline, 2)? != b"R1\n" {
         return Err(invalid());
@@ -147,7 +109,7 @@ fn serve(host: UnixStream) -> io::Result<Vec<u8>> {
         if *mode == "render" {
             // Only the trusted Ny painter can write to this endpoint. A
             // worker response can never be forwarded to the user's file.
-            drop(_child);
+            drop(worker);
             let mut svg = Vec::new();
             input.take(2_097_153).read_to_end(&mut svg)?;
             if svg.len() > 2_097_152 {
@@ -169,11 +131,20 @@ fn enter_ny(args: &mut [*mut c_char]) -> i32 {
 }
 
 fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
-    let (channel, host) = UnixStream::pair()?;
-    let saved = unsafe { dup(1) };
-    if saved < 0 {
-        return Err(io::Error::last_os_error());
+    // Desktop launchers may leave any of descriptors 0–2 closed. Reserve
+    // all three before allocating sockets so dup2 cannot replace a peer.
+    loop {
+        let null = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/null")?;
+        if null.as_raw_fd() >= 3 {
+            break;
+        }
+        let _ = null.into_raw_fd();
     }
+    let mut output = File::from(io::stdout().as_fd().try_clone_to_owned()?);
+    let (channel, host) = UnixStream::pair()?;
     // This command is a dedicated process. Reserve stdin and stdout for
     // the host's private messages and retain the real stdout for final SVG.
     if unsafe { dup2(channel.as_raw_fd(), 0) < 0 || dup2(channel.as_raw_fd(), 1) < 0 } {
@@ -184,15 +155,9 @@ fn supervise(args: &mut Vec<*mut c_char>) -> io::Result<i32> {
     args.insert(1, role.as_ptr() as *mut c_char);
     let status = enter_ny(args);
     let _ = channel.shutdown(Shutdown::Both);
-    if unsafe { dup2(saved, 1) } < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    unsafe {
-        close(saved);
-    }
     let svg = task.join().map_err(|_| invalid())??;
     if status == 0 && !svg.is_empty() {
-        io::stdout().lock().write_all(&svg)?;
+        output.write_all(&svg)?;
     }
     Ok(status)
 }

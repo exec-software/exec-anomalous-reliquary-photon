@@ -29,7 +29,7 @@ end fn
 fn frame_run(value: text) -> bool
   if value == "" or not valid_source(value) then return false end if
   for b in to_bytes(value)
-    if b < (32 as u8) or b == (127 as u8) then return false end if
+    if b < (32 as u8) then return false end if
   end for
   return true
 end fn

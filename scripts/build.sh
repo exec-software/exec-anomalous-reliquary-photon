@@ -101,6 +101,10 @@ case ${1:-} in
   test)
     build_engine test
     check_suites "$engine_dir" engine_dom engine_html engine_js engine_css engine_page engine_frame
+    for module in sandbox transport; do
+      rustc --edition 2021 -D warnings --test "code/linux/$module.rs" -o "$engine_dir/$module.test"
+      "$engine_dir/$module.test"
+    done
     python3 -B tests/engine.py
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then check_photon; fi ;;
   *) fail "Use Djinn build or test." ;;
