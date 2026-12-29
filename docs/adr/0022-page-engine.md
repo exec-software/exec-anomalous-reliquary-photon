@@ -1,6 +1,6 @@
 # 0022 · Build a Photon page engine in Ny
 
-Proposed for Linux development on 2026-12-28.
+Accepted for Linux development on 2026-12-28.
 
 ## Problem
 
@@ -20,10 +20,15 @@ Treat HTML as data. Interpret a small, explicit subset of JavaScript only
 when enabled. Unsupported script operations fail the render.
 
 Compute styles and flow layout in Photon. Paint a list of rectangles and
-text at positions chosen by Photon. The initial output is a static SVG
-with generated attributes and escaped text. It cannot contain author
-markup, event handlers, external references or scripts. A system graphics
-library can rasterize that output without running another page engine.
+text at positions chosen by Photon. The Linux preview paints directly
+on NIL's native canvas. The same list also produces static SVG with
+generated attributes and escaped text. The host can resize and reflow
+a prepared document without granting any extra script execution.
+
+Expose `preview` and `render` through both launchers, and `test-engine`
+through Djinn in the checkout. Keep engine imports, outputs and the
+build stamp separate so this path works without the browser dependencies.
+The [engine guide](../engine.md) records supported syntax and budgets.
 
 ## Tradeoffs
 

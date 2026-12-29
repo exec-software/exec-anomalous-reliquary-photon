@@ -14,11 +14,27 @@ build uses candidate APIs and is intended for testing.
 Photon is written in Ny on the [NIL Framework](https://github.com/exec-software/exec-nilf).
 It uses [Dimension](https://github.com/exec-software/exec-anomalous-dimension)
 to declare a repeatable page card and mount separate controls for the
-toolbar and websites. The Linux renderer is WebKitGTK. The local start
+toolbar and websites. Live websites use WebKitGTK. The local start
 page and toolbar follow [Lambda's design records in Antimatter](https://github.com/exec-software/exec-antimatter/tree/master/lambda/docs).
 Photon starts dark.
 The half-circle button switches Photon’s controls to light. Websites
 choose their own colors.
+
+## Photon page engine
+
+Try the [independent engine](docs/engine.md) on a trusted local page.
+Photon parses HTML, builds its own DOM, applies CSS and paints directly
+on the NIL canvas. The optional JavaScript interpreter can read and
+replace DOM text. Scripts start disabled. This experimental engine has
+no OS sandbox and does not load live sites.
+
+```sh
+./photon preview --scripts examples/spectrum.html
+./photon render --width 420 examples/spectrum.html > spectrum.svg
+```
+
+Run `./photon test-engine` from a checkout with the NIL SDK. This Djinn
+target works without a WebView provider or the browser's web dependencies.
 
 ## Run the Linux package
 
@@ -386,7 +402,7 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Downloads](docs/adr/0017-approved-downloads.md) · [Debian packaging](docs/adr/0018-debian-desktop.md) ·
 [Portable builds](docs/adr/0019-portable-source-paths.md) ·
 [Recently closed](docs/adr/0020-reopen-panels.md) ·
-[New-panel links](docs/adr/0021-panel-links.md) · [Contributing](seed.md)
+[New-panel links](docs/adr/0021-panel-links.md) · [Page engine](docs/adr/0022-page-engine.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

@@ -26,7 +26,7 @@ require_provider() {
   [[ $NILWEBVIEW_PROVIDER = /* && -s $NILWEBVIEW_PROVIDER ]] ||
     fail "Run ./photon deps or set NILWEBVIEW_PROVIDER to an absolute provider path."
 }
-# Check the two ELF payloads before either package format publishes files.
+# Check the ELF payloads before either package format publishes files.
 # Look for both the configured paths and their resolved SDK generations.
 check_package_paths() {
   local dir resolved binary
