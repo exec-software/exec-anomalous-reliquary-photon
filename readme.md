@@ -232,11 +232,13 @@ The Git checkout includes the tool and its project driver. Use x86-64
 Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
 CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/dfe247bdf0af07c98c0f9a824b09b695aae8d98a/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
 have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
 `./photon sdk`. An exported `NIL_SDK` takes precedence when building Photon.
+The page engine uses [NIL dfe247b](docs/adr/0023-engine-sdk.md) for native
+Unicode conversion and a silent preview. Refresh an older SDK before building.
 
 ```sh
 sh setup.sh --name photon
@@ -249,7 +251,7 @@ sh setup.sh --name photon
 
 `sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
 initializes its 21 source repositories at their recorded commits and
-checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/nilf.units.json).
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/dfe247bdf0af07c98c0f9a824b09b695aae8d98a/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
 flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. Each framework revision
 gets its own source checkout under `.execute/djinn-void/deps/nilf-<revision>`.

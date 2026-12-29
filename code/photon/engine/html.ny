@@ -88,25 +88,15 @@ fn decode_reference(name: text) -> i32
   return scalar
 end fn
 
-# Emit directly into the destination byte buffer, without concatenating
-# an ever-growing string for each individual character reference.
+# decode_reference replaces zero and invalid scalars before they reach
+# native text. Append the converted bytes without copying the whole buffer.
 fn put_scalar(bytes: array<u8>, scalar: i32)
-  if scalar < 128 then
-    bytes.push(scalar as u8)
-    return
-  end if
-  if scalar < 2048 then
-    bytes.push((192 + scalar / 64) as u8)
-  else
-    if scalar < 65536 then
-      bytes.push((224 + scalar / 4096) as u8)
-    else
-      bytes.push((240 + scalar / 262144) as u8)
-      bytes.push((128 + (scalar / 4096) % 64) as u8)
-    end if
-    bytes.push((128 + (scalar / 64) % 64) as u8)
-  end if
-  bytes.push((128 + scalar % 64) as u8)
+  let ch = Convert.i32_to_char(scalar)
+  let mut index = 0
+  while index < ch.len()
+    bytes.push(byte_at(ch, index as i64) as u8)
+    index = index + 1
+  end while
 end fn
 
 # Normalize literal CR and CRLF before resolving character references.

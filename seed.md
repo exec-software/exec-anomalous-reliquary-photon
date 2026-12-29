@@ -22,7 +22,10 @@ of website and toolbar imports. A cached browser build can hide missing
 dependencies. Verify native canvas pixels as well as SVG geometry. A
 comment or font change inside a word must not create a line break.
 Retain original script sources before evaluation, and discard the entire
-private DOM if a later program fails.
+private DOM if a later program fails. Keep HTML replacement rules in the
+tokenizer before calling NIL's scalar converter. [Compare canvas audio
+events](docs/adr/0023-engine-sdk.md) when changing SDKs. A quiet machine
+can hide an unwanted attempt to open the audio device.
 
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
