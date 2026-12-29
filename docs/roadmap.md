@@ -53,6 +53,10 @@ cover selection, removal, clearing and workspace closure. Test [session
 boundaries](../tests/sessions.py) and [retry at capacity](../tests/capacity.py)
 alongside both keyboard shortcuts.
 
+[New-window links](adr/0021-panel-links.md) are in development. Review
+a user-activated destination in the toolbar before opening a new panel.
+Keep forms, scripted windows and ordinary navigation separate.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
