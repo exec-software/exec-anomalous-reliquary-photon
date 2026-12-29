@@ -66,7 +66,7 @@ current_build() {
 # The local engine has no WebView, Dimension or browser asset inputs.
 engine_dir=$void/engine
 engine_inputs() {
-  engine_stamp=$(sha256sum code/engine.ny code/photon/engine/*.ny nil.engine.nildata \
+  engine_stamp=$(sha256sum code/engine.ny code/photon/engine/*.ny code/linux/*.rs scripts/link-engine.sh nil.engine.nildata \
     djinn.photon.nildata scripts/{environment,build}.sh "$NIL_SDK/manifest.json" | sha256sum)
 }
 current_engine() {
