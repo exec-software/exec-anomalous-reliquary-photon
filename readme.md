@@ -189,7 +189,7 @@ The Git checkout includes the tool and its project driver. Use x86-64
 Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
 CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
 have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
@@ -206,10 +206,12 @@ sh setup.sh --name photon
 
 `sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
 initializes its 21 source repositories at their recorded commits and
-checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/nilf.units.json).
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
-flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. The first run with an
-older managed SDK moves the existing publication into this layout.
+flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. Each framework revision
+gets its own source checkout under `.execute/djinn-void/deps/nilf-<revision>`.
+The first run with an older managed SDK moves its existing publication
+into the current layout.
 Set `NIL_RUN_TESTS=ON` to run the framework’s CTest suite during setup.
 
 `deps` fetches Dimension, NIL Web and NIL WebView separately and builds
@@ -219,10 +221,12 @@ building needs no Git network access. `./photon build` runs the same Djinn
 build. Launching from source reuses a matching build.
 
 This build needs a matching NIL compiler and runtime, WebView provider,
-Matrix profile and download books and Dimension’s `anomalous.html.profile`. To upgrade
-from the previous preview, preserve any local edits and move the older
-`nilf`, `dimension`, `webview` and `provider` checkouts, if present, out of
-`.execute/djinn-void/deps/`. Run `./photon sdk` and `./photon deps` again.
+Matrix profile and download books and Dimension’s `anomalous.html.profile`.
+To upgrade from the first Debian preview, run `./photon sdk`. You can
+keep your previous NIL source checkout. The Dimension, Web and WebView
+pins are unchanged. For an older provider, preserve local edits and move
+the outdated dependency directories aside before running `./photon deps`.
+
 If you supply a compatible flat SDK yourself, keep it in the real
 `.execute/djinn-runtime/nil-sdk` directory or set `NIL_SDK` to its absolute
 path. Djinn rejects a manual link at the runtime root.
@@ -279,9 +283,14 @@ Library package names and versions come from the build host.
 
 A local package version such as `1.0~rc1+local20261228120000-1` identifies
 a build of `v1-rc.1`. The timestamp is UTC, based on `SOURCE_DATE_EPOCH`
-when supplied. Give successive builds increasing timestamps. For
-distribution, use neutral checkout and SDK directories. The pinned
-compiler embeds absolute source paths.
+when supplied. Give successive builds increasing timestamps.
+
+Both package formats [check the browser and provider](docs/adr/0019-portable-source-paths.md)
+for paths into the build directories. The pinned compiler uses portable
+source labels by default. If a check fails, make sure `NIL_SDK` points
+to the new SDK or unset it to use the managed build. For a provider
+failure, rebuild the WebView library without debug paths. A local source
+launch can still use a development binary.
 
 ### Source archive
 
@@ -343,7 +352,7 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Session recovery](docs/adr/0014-session-recovery.md) ·
 [Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) ·
 [Downloads](docs/adr/0017-approved-downloads.md) · [Debian packaging](docs/adr/0018-debian-desktop.md) ·
-[Contributing](seed.md)
+[Portable builds](docs/adr/0019-portable-source-paths.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

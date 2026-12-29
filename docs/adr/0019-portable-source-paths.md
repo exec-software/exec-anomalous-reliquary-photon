@@ -1,6 +1,6 @@
 # 0019 · Keep build paths out of Linux packages
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -19,8 +19,9 @@ Web and WebView pins. Cache each NIL parent in a revision-specific
 directory so an SDK upgrade can leave a previous checkout intact.
 
 Check the native browser and the separate WebView provider against
-the known build roots before creating the portable directory. The Debian
-package uses this same step. Reject a match without rewriting either
+the checkout, SDK and dependency roots before creating the portable
+directory. Include resolved SDK generations and the native tree beside
+the WebView Matrix sources. The Debian package uses this same step. Reject a match without rewriting either
 binary. A developer can still run local builds for debugging.
 
 ## Tradeoffs

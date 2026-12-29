@@ -19,7 +19,7 @@ visiting any saved address.
 and [NIL WebView profile mount](https://github.com/exec-software/exec-nilf-webview/pull/8).
 The [Linux profile test](../tests/profiles.py) checks WebKit cookies,
 local storage, separate recovery copies and the two cleanup decisions.
-The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/design/NIL-0228-linux-website-profiles.md)
+The [NIL runtime](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/design/NIL-0228-linux-website-profiles.md)
 supplies an explicit mount for websites. The toolbar and panel frames
 keep using ephemeral views.
 
@@ -30,7 +30,7 @@ relaunch and profile cleanup. The [capacity test](../tests/capacity.py)
 checks opening beside a live panel on a full desktop.
 
 [Downloads](adr/0017-approved-downloads.md) use the
-[NIL host commands](https://github.com/exec-software/exec-nilf/blob/48df389d897ee9e1b37909c7af1898496d860786/docs/design/NIL-0239-webview-download-approval.md)
+[NIL host commands](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/design/NIL-0239-webview-download-approval.md)
 and the [opt-in WebView provider](https://github.com/exec-software/exec-nilf-webview/pull/9).
 The [Linux test](../tests/downloads.py) exercises the real chooser,
 original POST, cancellation, cleanup on panel close and continued use of
@@ -40,9 +40,10 @@ second simultaneous download needs a different panel.
 The [Debian desktop package](adr/0018-debian-desktop.md) uses the same
 Djinn build as the portable directory. Test the [menu launch](../tests/debian.py)
 and [per-user upgrade and rollback](../tests/install_user.py) in a disposable
-home before replacing a daily installation. [Portable source labels](adr/0019-portable-source-paths.md)
-are being qualified against the Linux browser and its provider. Require
-a clean payload when packaging directly from a home directory.
+home before replacing a daily installation. The [portable build check](adr/0019-portable-source-paths.md)
+uses [NIL’s source labels](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/design/NIL-0244-portable-application-builds.md).
+The Linux package step checks both native binaries for known build roots.
+Exercise it in a normal home directory when either dependency changes.
 
 ## Linux development build
 
