@@ -53,9 +53,13 @@ cover selection, removal, clearing and workspace closure. Test [session
 boundaries](../tests/sessions.py) and [retry at capacity](../tests/capacity.py)
 alongside both keyboard shortcuts.
 
-[New-window links](adr/0021-panel-links.md) are in development. Review
-a user-activated destination in the toolbar before opening a new panel.
-Keep forms, scripted windows and ordinary navigation separate.
+[New-window links](adr/0021-panel-links.md) use the
+[NIL browser commands](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/docs/design/NIL-0252-mounted-browser-links.md)
+and [WebView’s opt-in link support](https://github.com/exec-software/exec-nilf-webview/pull/10).
+[Real link gestures](../tests/panel_links.py) exercise toolbar review,
+dismissal, source navigation and opening a separate panel. Check
+[retry at the panel limit](../tests/panel_link_capacity.py) whenever
+changing the desktop or its WebView allocation.
 
 ## Linux development build
 
@@ -105,7 +109,7 @@ Keep forms, scripted windows and ordinary navigation separate.
 1. **Linux qualification.** Repeat the suite on the released SDK and
    provider. Verify Wayland and X11, keyboard navigation, screen reader
    behavior, scaled displays, long sessions and process recovery.
-2. **Browsing policy.** Define site permissions, new windows, download resumption,
+2. **Browsing policy.** Define site permissions, scripted windows, download resumption,
    per-site data controls and certificate reporting. Check storage and
    profile isolation over longer sessions on the release kit.
    Review the browser boundary before recommending use with sensitive data.

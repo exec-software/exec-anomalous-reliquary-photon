@@ -35,6 +35,7 @@ and run `./photon` inside it. Both use the system GTK 4 and WebKitGTK
 | Find and open a bookmark | Ctrl+B |
 | Review, save or cancel downloads | Ctrl+J |
 | New panel or close the selected panel | Ctrl+T or Ctrl+W |
+| Open the link shown in the toolbar in a new panel | Ctrl+Shift+O |
 | Reopen the last closed web panel | Ctrl+Shift+T |
 | Review recently closed panels | Ctrl+Shift+H |
 | Next or previous panel in this workspace | Ctrl+F6 or Ctrl+Shift+F6 |
@@ -83,6 +84,16 @@ Use **Move to…** to send a panel to an existing or new workspace.
 **Escape** returns to your desktop.
 
 ![The workspace overview with three live layouts](docs/workspaces.png)
+
+## Open a link in a new panel
+
+**Ctrl+click** or **middle-click** a link to keep your place on the page.
+Photon shows the destination in the toolbar. Choose **Open in new panel**
+or press **Ctrl+Shift+O** to open it in the same workspace. **Escape**
+dismisses the suggestion. Links that ask for a new window use the same
+[review](docs/linux-package.md#open-a-link-in-a-new-panel).
+
+![Photon showing a lunar calendar link above the original field guide](docs/panel-link.png)
 
 ## Recently closed
 
@@ -205,7 +216,7 @@ The Git checkout includes the tool and its project driver. Use x86-64
 Linux with Git, Bash, Python 3.9+, jq, pkg-config, a C++17 toolchain,
 CMake 3.21 or newer and development files for GTK 4 and WebKitGTK 6.0
 (2.44 or newer). The SDK build also needs Python 3.12+,
-Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/docs/getting-started/index.md).
+Pandoc and LLVM development files. See the [NIL build guide](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/docs/getting-started/index.md).
 
 From the Photon repository, run the following commands. If you already
 have a compatible flat SDK, export its absolute path as `NIL_SDK` and skip
@@ -222,7 +233,7 @@ sh setup.sh --name photon
 
 `sdk` checks out the [pinned NIL parent](scripts/dependencies.sh),
 initializes its 21 source repositories at their recorded commits and
-checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/9deb08819a5c110c0a2e342130a7b4b9ae28e3d5/nilf.units.json).
+checks them against [the unit manifest](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/nilf.units.json).
 It runs NIL’s Linux development SDK builder with LLVM and installs the
 flat SDK at `.execute/djinn-runtime/nil-sdk/bin`. Each framework revision
 gets its own source checkout under `.execute/djinn-void/deps/nilf-<revision>`.
@@ -236,12 +247,12 @@ with Dimension and compile the native and VM targets with NIL. After setup,
 building needs no Git network access. `./photon build` runs the same Djinn
 build. Launching from source reuses a matching build.
 
-This build needs a matching NIL compiler and runtime, WebView provider,
-Matrix profile and download books and Dimension’s `anomalous.html.profile`.
-To upgrade from the first Debian preview, run `./photon sdk`. You can
-keep your previous NIL source checkout. The Dimension, Web and WebView
-pins are unchanged. For an older provider, preserve local edits and move
-the outdated dependency directories aside before running `./photon deps`.
+For an existing checkout, run `./photon sdk` and `./photon deps` before
+rebuilding. New-panel links need both the updated NIL runtime and the
+[matching WebView source and provider](scripts/webview.rev). Earlier
+runtimes can build Photon without supporting the link commands. Each
+WebView revision now gets its own checkout and CMake build directory.
+Older copies and any local edits stay in place.
 
 If you supply a compatible flat SDK yourself, keep it in the real
 `.execute/djinn-runtime/nil-sdk` directory or set `NIL_SDK` to its absolute
@@ -335,15 +346,16 @@ export DJINN=/absolute/path/to/exec/.execute/djinn.an
 
 Djinn `check` validates the project and source selection. Djinn `test` runs
 SDK upgrade checks, Reactor discovery and the application, navigation,
-workspace and session suites. Both `./photon test` and the existing
+workspace, link decision and session suites. Both `./photon test` and the existing
 `./photon check` invoke that recipe. `./photon smoke` adds the GUI in both
 execution modes. It requires Xvfb, xauth, xdotool and xsel. The tests
 use a private display and its isolated clipboard to verify address
 selection. The test server listens only on loopback.
 
 For release checks, test downloads, bookmarks, profiles, recovery after a
-forced exit, panel cycling and reopening, tab order, session replacement, selective
-import and full live panel capacity. The last test needs enough memory for 25 mounted WebViews.
+forced exit, panel cycling and reopening, new-panel links, tab order,
+session replacement, selective import and full live panel capacity.
+The full capacity test needs enough memory for 25 mounted WebViews.
 
 ```sh
 python3 -B tests/downloads.py
@@ -353,6 +365,8 @@ python3 -B tests/recovery.py
 python3 -B tests/navigation.py
 python3 -B tests/reopen.py
 python3 -B tests/recent.py
+python3 -B tests/panel_links.py
+python3 -B tests/panel_link_capacity.py
 python3 -B tests/sessions.py
 python3 -B tests/combine.py
 python3 -B tests/capacity.py
@@ -371,7 +385,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Website profiles](docs/adr/0015-website-profiles.md) · [Bookmarks](docs/adr/0016-website-bookmarks.md) ·
 [Downloads](docs/adr/0017-approved-downloads.md) · [Debian packaging](docs/adr/0018-debian-desktop.md) ·
 [Portable builds](docs/adr/0019-portable-source-paths.md) ·
-[Recently closed](docs/adr/0020-reopen-panels.md) · [Contributing](seed.md)
+[Recently closed](docs/adr/0020-reopen-panels.md) ·
+[New-panel links](docs/adr/0021-panel-links.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

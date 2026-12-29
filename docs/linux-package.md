@@ -58,6 +58,26 @@ as a fresh visit. Use normal mode for sites that submit forms.
 Up to twelve panels across ten workspaces share one WebKit session.
 Use this development build for testing.
 
+## Open a link in a new panel
+
+In normal browsing, **Ctrl+click** or **middle-click** an HTTP or HTTPS
+link. A link that asks for another window also works with an ordinary
+click. Check the destination above the page. Scroll a long address
+horizontally to read it in full.
+
+- Choose **Open in new panel** or press **Ctrl+Shift+O**. The new panel
+  uses the same workspace and website profile. The original page stays
+  open. Press **Ctrl+Shift+S** to place the two panels side by side.
+- Choose **Dismiss** or press **Escape** to leave the link unopened.
+  Navigating away from the source clears the suggestion.
+- If all twelve panels are in use, close a different panel, return to
+  the original page and try the suggestion again.
+
+Photon waits for your decision before visiting the link. Saved sessions
+and recovery copies omit pending suggestions. Scripted popups and forms
+targeting another window are unsupported. The separate `--confirm` mode
+continues to review addresses in the current panel.
+
 ## Recently closed
 
 Open **Panel → Recently closed…** or press **Ctrl+Shift+H**. Select a

@@ -1,6 +1,6 @@
 # 0021 · Review new-window links on the free desktop
 
-Proposed for the Linux development build on 2026-12-28.
+Accepted for the Linux development build on 2026-12-28.
 
 ## Problem
 
@@ -29,6 +29,12 @@ website profile. Reserve the panel before consuming the request. A full
 desktop must leave the page and the suggestion available. Keep pending
 links out of saved workspaces and recovery copies.
 
+Use [NIL’s two optional browser commands](https://github.com/exec-software/exec-nilf/blob/08d7349d0a4d47c2295b1cfe5ff746521b660500/docs/design/NIL-0252-mounted-browser-links.md)
+and the [matching WebView book and provider](https://github.com/exec-software/exec-nilf-webview/pull/10).
+A single WebView revision selects the source import and its CMake
+directory. This lets Djinn build the pair alongside an older checkout
+without replacing local work or reusing its provider cache.
+
 ## Tradeoffs
 
 Opening a link takes an extra decision. The new panel has its own page
@@ -38,7 +44,9 @@ require a real window relationship and remain outside this contract.
 
 ## Verification
 
-Use a private Xvfb display with a loopback fixture. Click a link that
+Run the [decision checks](../../tests/links.ny) with Djinn, then the
+[gesture](../../tests/panel_links.py) and [capacity](../../tests/panel_link_capacity.py)
+tests. Use a private Xvfb display with a loopback fixture. Click a link that
 requests a new window and verify the destination sees no request during
 review or after dismissal. Approve the link, verify one visit and
 interact with the original document. Exercise a source navigation,
