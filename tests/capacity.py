@@ -26,6 +26,9 @@ addEventListener('keydown', event => {
 });
 addEventListener('click', () => {
     fetch('/live' + location.pathname + '/' + (++hits));
+    if (hits === 2 && location.pathname === '/p12') {
+        addEventListener('focus', () => fetch('/return/p12'), {once:true});
+    }
     if (hits === 1 && Number(location.pathname.slice(2)) < 12) {
         addEventListener('blur', () => fetch('/left' + location.pathname), {once:true});
     }
@@ -142,9 +145,12 @@ def exercise(edition, command, server):
             # Send New immediately as the focused WebView is being removed.
             click_tile(LIMIT - 1, 3)
             xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+w",
-                "key", "ctrl+t", "sleep", "2", "key", "ctrl+shift+F6", "sleep", "1.5", "key", "m")
+                "key", "ctrl+t", "sleep", "2", "key", "ctrl+shift+F6")
             # Only a new Home panel has p12 as its predecessor. If GTK
-            # lost New during teardown, this key would reach p10 instead.
+            # lost New during teardown, cycling would select p10 instead.
+            # Wait for WebKit to receive focus before sending a real key.
+            expect(f"/return/p{LIMIT}")
+            xdo("key", "m")
             expect(f"/key/p{LIMIT}")
             xdo("key", "ctrl+shift+t", "sleep", "1.25")
             click_tile(LIMIT, 3)
