@@ -45,6 +45,10 @@ uses [NIL’s source labels](https://github.com/exec-software/exec-nilf/blob/9de
 The Linux package step checks both native binaries for known build roots.
 Exercise it in a normal home directory when either dependency changes.
 
+[Reopening panels](adr/0020-reopen-panels.md) is in development. Check
+that a new visit returns to its original workspace and rectangle without
+replacing other pages or resubmitting a form.
+
 ## Linux development build
 
 - A Ny session owns the dark-by-default Lambda desktop. Its workspace
