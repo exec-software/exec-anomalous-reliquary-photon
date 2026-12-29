@@ -20,10 +20,7 @@ end fn
 pub fn page_bookmark(desk: session) -> Option<bookmark>
   let active = find_page(desk, front(desk.layout))
   if active.is_none() then return Option.None end if
-  let tab = active.unwrap()
-  if not visible_page(tab) or tab.queued != "" or tab.target != ""
-    or (not tab.confirm and not tab.committed) then return Option.None end if
-  let checked = web_address(address_of(tab))
+  let checked = web_address(committed_url(active.unwrap()))
   if checked.is_error() then return Option.None end if
   let url = checked.unwrap()
   for item in desk.marks.items

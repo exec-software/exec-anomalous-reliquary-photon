@@ -11,6 +11,7 @@ import nilwebview
 import nilwebview.browser
 import nilwebview.download
 import photon.downloads
+import anomalous.desk
 import anomalous.html
 import anomalous.html.profile
 import photon.address
@@ -20,6 +21,7 @@ import photon.archive
 import photon.composition
 import photon.profiles
 import photon.bookmarks
+import photon.closed
 
 # The chrome has its own HTML control and queue. Only its messages reach
 # dispatch. Page events can suggest a URL, never a browser action.
@@ -96,6 +98,7 @@ pub struct session
   identity: website_identity
   marks: bookmark_control
   downloads: download_list
+  recent: closed_list
   root: Widget
   pages: array<page>
   layout: desktop
@@ -126,7 +129,7 @@ pub fn new_session(provider: text, root: Widget, confirm: bool) -> session
     identity: website_identity {
       name: "", directory: "", names: [], startup: false, choosing: false, active: Option.None, editing: Option.None, visited: false
     },
-    downloads: new_downloads(),
+    downloads: new_downloads(), recent: new_closed(),
     marks: bookmark_control { items: [], problem: "", picked: Option.None, from_list: false },
     light: false, dirty: true, focus: false, focus_panel: false, quit: false, overlay: "", note: "",
     recovery_mode: "off", recovery_issue: "",
@@ -271,6 +274,39 @@ pub fn invalidate(desk: session)
   desk.dirty = true
 end fn
 
+# Use the same committed document for a bookmark and for a closed panel.
+# Never use a draft, a proposed navigation, a failed visit or an attachment.
+pub fn committed_url(tab: page) -> text
+  if not visible_page(tab) or tab.queued != "" or tab.target != ""
+    or (not tab.confirm and not tab.committed) then return "" end if
+  return address_of(tab)
+end fn
+
+# A drop replaces the panel array. Inspect the detached old stack only
+# after the layout accepted the command, while the page is still mounted.
+fn session_layout(desk: session, command: text) -> text
+  let d = desk.layout
+  if starts_with(command, "drop ") or (starts_with(command, "map ") and ends_with(command, " drop")) then
+    for space in d.spaces
+      if (starts_with(command, "drop ") and space.id == d.strip.active)
+        or starts_with(command, "map " + space.id + " ") then
+        let previous = space.panels
+        let issue = apply_layout(d, command)
+        if issue != "" then return issue end if
+        for item in previous
+          if not exists_in_layout(d, item.id) then
+            let tab = find_page(desk, item.id)
+            if tab.is_some() then remember_panel(desk.recent, space.id, item, committed_url(tab.unwrap())) end if
+            break
+          end if
+        end for
+        return ""
+      end if
+    end for
+  end if
+  return apply_layout(d, command)
+end fn
+
 pub fn arrange(desk: session, command: text) -> text
   desk.dirty = true
   if command == "new" then
@@ -286,11 +322,12 @@ pub fn arrange(desk: session, command: text) -> text
     end if
   end if
   let before = desk.layout.strip.active
-  let problem = apply_layout(desk.layout, command)
+  let problem = session_layout(desk, command)
   if problem != "" then
     desk.note = problem
     return ""
   end if
+  if command == "desk-close" then forget_workspace(desk.recent, before) end if
   if desk.layout.strip.active != before or command == "desk-close" then
     desk.focus = false
     desk.observed = 0
@@ -364,6 +401,7 @@ pub fn restore(desk: session) -> text
   end for
   desk.pages = next.pages
   desk.layout = saved.layout
+  clear_closed(desk.recent)
   invalidate(desk)
   desk.reset = desk.epoch
   desk.restored = desk.epoch
@@ -509,6 +547,87 @@ pub fn visible_page(tab: page) -> bool
   return not tab.busy and tab.problem == "" and address_of(tab) != "" and tab.view.is_some()
 end fn
 
+# Prepare the target strip and both views first. If either reservation
+# fails, the current panel and the selected closed entry are still usable.
+fn reopen_panel(desk: session, item: closed_panel) -> text
+  let d = desk.layout
+  let problem = panel_limit_error(d)
+  if problem != "" then
+    desk.note = problem
+    return ""
+  end if
+  let target = select_desk(d.strip, item.workspace_id)
+  if target.is_error() then
+    desk.note = target.unwrap_error()
+    return ""
+  end if
+  let id = d.next_panel + 1
+  if mount_panel(desk, id) != "" then
+    desk.note = "Cannot reopen this panel. Try closing another panel first."
+    return ""
+  end if
+  let tab = find_page(desk, id).unwrap()
+  let issue = navigate_to(desk, tab, item.url)
+  if issue != "" or tab.view.is_none() then
+    desk.note = "Could not start the page. Try reopening it again."
+    return prune(desk)
+  end if
+  d.strip = target.unwrap()
+  let space = current_space(d)
+  d.next_panel = id
+  space.panels.push(pane { id: id, x: item.x, y: item.y, w: item.w, h: item.h, folded: false })
+  space.stage = 0
+  space.pair = 0
+  forget_panel(desk.recent, item.serial)
+  desk.overlay = ""
+  desk.observed = 0
+  desk.focus = true
+  invalidate(desk)
+  return ""
+end fn
+
+pub fn manage_recent(desk: session, command: text) -> text
+  if desk.overlay == "" and command == "reopen" then
+    if desk.recent.items.len() == 0 then
+      desk.note = "No recently closed panels in this window."
+      desk.dirty = true
+      return ""
+    end if
+    desk.note = ""
+    desk.dirty = true
+    return reopen_panel(desk, desk.recent.items[0])
+  end if
+  if command == "recent" and (desk.overlay == "" or desk.overlay == "overview") then
+    desk.overlay = "recent"
+    desk.note = ""
+    desk.focus = true
+    invalidate(desk)
+    return ""
+  end if
+  if desk.overlay != "recent" then return "" end if
+  if command == "quit" then desk.quit = true end if
+  if command == "escape" or command == "cancel" or command == "recent" then
+    desk.overlay = ""
+    desk.focus = false
+  else if command == "clear-closed" then
+    clear_closed(desk.recent)
+  else if starts_with(command, "reopen ") or starts_with(command, "forget ") then
+    let found = find_closed(desk.recent, command.substr(7, command.len() - 7))
+    if found.is_none() then return "" end if
+    if starts_with(command, "reopen ") then
+      desk.note = ""
+      desk.dirty = true
+      return reopen_panel(desk, found.unwrap())
+    end if
+    forget_panel(desk.recent, found.unwrap().serial)
+  else
+    return ""
+  end if
+  desk.note = ""
+  invalidate(desk)
+  return ""
+end fn
+
 pub fn dispatch(desk: session, command: text) -> text
   if desk.quit or command == "" then return "" end if
   desk.dirty = true
@@ -592,7 +711,7 @@ pub fn dispatch(desk: session, command: text) -> text
   end if
   if starts_with(command, "map ") then
     if desk.overlay != "overview" then return "" end if
-    let issue = apply_layout(desk.layout, command)
+    let issue = session_layout(desk, command)
     if issue != "" then
       desk.note = issue
       return ""

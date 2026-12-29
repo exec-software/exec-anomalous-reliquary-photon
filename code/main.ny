@@ -128,6 +128,9 @@ end fn
 
 fn act(ui: shell, desk: session, command: text) -> text
   if ui.dialog.is_some() then return "" end if
+  if command == "recent" or command == "reopen" or desk.overlay == "recent" then
+    return manage_recent(desk, command)
+  end if
   if desk.overlay == "downloads" or command == "downloads" then
     if starts_with(command, "download-save ") then
       let serial = command.substr(14, command.len() - 14)
@@ -326,13 +329,13 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
   let keys: array<Widget> = []
   let titles = ["Open session…", "Save session…", "Save workspaces…", "Session recovery…", "Website profiles…", "Downloads", "Quit Photon",
     "New workspace", "Workspaces and panels", "Previous workspace", "Next workspace", "Close workspace…",
-    "New panel", "Close panel", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
+    "New panel", "Close panel", "Reopen closed panel", "Recently closed…", "Next panel", "Previous panel", "Focus address", "Reload", "Home",
     "Side by side", "Stage", "Return to desktop", "Tile panels", "Bookmark this page…", "Show bookmarks"]
   let shortcuts = ["Ctrl+O", "Ctrl+S", "Ctrl+Alt+S", "Ctrl+Alt+R", "Ctrl+Alt+P", "Ctrl+J", "Ctrl+Q", "Ctrl+N", "Ctrl+E", "Shift+Alt+Left", "Shift+Alt+Right", "Ctrl+Shift+W",
-    "Ctrl+T", "Ctrl+W", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
-    "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Shift+T", "Ctrl+D", "Ctrl+B"]
+    "Ctrl+T", "Ctrl+W", "Ctrl+Shift+T", "Ctrl+Shift+H", "Ctrl+F6", "Ctrl+Shift+F6", "Ctrl+L", "Ctrl+R", "Ctrl+H",
+    "Ctrl+Shift+S", "Ctrl+Shift+F", "Escape", "Ctrl+Alt+G", "Ctrl+D", "Ctrl+B"]
   let actions = ["load", "save", "export", "recovery", "profiles", "downloads", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
-    "new", "close", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
+    "new", "close", "reopen", "recent", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
   let mut i = 0
   while i < 10
     titles.push("Workspace " + Convert.i32_to_text(i + 1))
@@ -341,7 +344,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
     i = i + 1
   end while
   let menus = ["Session", "Workspace", "Panel", "Bookmarks", "Go to"]
-  let counts = [7, 5, 11, 2, 10]
+  let counts = [7, 5, 13, 2, 10]
   i = 0
   let mut group = 0
   for label in menus
