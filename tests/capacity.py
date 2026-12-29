@@ -21,6 +21,9 @@ LIMIT = 12
 PAGE = b"""<script>
 let hits = 0;
 addEventListener('mousemove', () => fetch('/over' + location.pathname), {once:true});
+addEventListener('keydown', event => {
+    if (event.key === 'm') fetch('/key' + location.pathname);
+});
 addEventListener('click', () => {
     fetch('/live' + location.pathname + '/' + (++hits));
     if (hits === 1 && Number(location.pathname.slice(2)) < 12) {
@@ -94,7 +97,7 @@ def exercise(edition, command, server):
         expect("/live" + path + "/1")
         xdo("mousemove", "--window", window, "440", "89")
 
-    def click_tile(index, count):
+    def tile_center(index):
         # Tile fills a 1180 x 641 field below the GTK menu and control rows.
         columns = math.ceil(math.sqrt(LIMIT))
         rows = math.ceil(LIMIT / columns)
@@ -102,6 +105,10 @@ def exercise(edition, command, server):
         width = min(columns, LIMIT - row * columns)
         x = int(1180 * (column + 0.5) / width)
         y = 111 + int(641 * (row + 0.5) / rows)
+        return x, y
+
+    def click_tile(index, count):
+        x, y = tile_center(index)
         xdo("mousemove", "--window", window, str(x), str(y), "click", "1")
         expect(f"/live/p{index}/{count}")
 
@@ -125,10 +132,35 @@ def exercise(edition, command, server):
 
             # An extra blank panel would change the grid, losing the expected
             # hit targets. Verify the original DOM of every page, in order.
-            xdo("key", "ctrl+t", "sleep", "0.4", "key", "ctrl+shift+t", "sleep", "1.25")
+            xdo("key", "ctrl+t", "sleep", "0.4", "key", "ctrl+alt+g", "sleep", "1.25")
             expect("/tiled")
             for index in range(1, LIMIT + 1):
                 click_tile(index, 2)
+
+            # Close the penultimate tile and fill its slot with Home. At
+            # capacity Reopen must leave the original last page untouched.
+            # Its click is the next expected event, ahead of any new visit.
+            click_tile(LIMIT - 1, 3)
+            xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+w",
+                "key", "ctrl+t", "sleep", "2", "key", "ctrl+shift+t", "sleep", "1.25")
+            click_tile(LIMIT, 3)
+
+            # Cycle from the last web page to the newer blank. Closing Home
+            # must not replace the entry that the first Reopen refused.
+            xdo("mousemove", "--window", window, "440", "89", "key", "ctrl+F6",
+                "key", "ctrl+w", "key", "ctrl+shift+t")
+            restored = f"/p{LIMIT - 1}"
+            expect(restored)
+            expect("/ready" + restored)
+            expect("/over" + restored, pointer=tile_center(LIMIT - 1))
+            click_tile(LIMIT - 1, 1)
+
+            # A fresh panel ID puts this page after p12 on the rail. Its
+            # predecessor would be p10 if the old ID had been reused.
+            xdo("key", "ctrl+shift+F6")
+            expect("/left" + restored)
+            xdo("key", "m")
+            expect(f"/key/p{LIMIT}")
 
             # Release a slot, fill it with a distinct page, and make sure
             # the oldest page has survived both the refusal and replacement.
@@ -153,7 +185,7 @@ def exercise(edition, command, server):
             log.seek(0)
             sys.stderr.write(log.read().decode(errors="replace"))
             raise
-    print(f"Photon {edition} passed: {LIMIT} live panels, overflow refused, slot reused", flush=True)
+    print(f"Photon {edition} passed: {LIMIT} live panels, overflow refused, panel reopened, slot reused", flush=True)
 
 
 def run_in_xvfb():
