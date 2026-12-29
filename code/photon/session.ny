@@ -625,6 +625,10 @@ pub fn decide_link(desk: session, serial: text, accept: bool) -> text
   let source = find_page(desk, front(desk.layout))
   if source.is_none() then return "" end if
   let tab = source.unwrap()
+  # Polling any later panel can dispatch GTK work for the source.
+  # Recheck it last so a queued document change retires this decision.
+  let latest = poll_page(desk, tab)
+  if latest != "" then return latest end if
   if current_link(tab) != serial then return "" end if
   desk.dirty = true
   desk.note = ""
@@ -856,6 +860,7 @@ pub fn dispatch(desk: session, command: text) -> text
     if address.is_error() then
       tab.warning = address.unwrap_error()
       tab.request = ""
+      tab.link = no_link()
     else
       let chosen = apply_layout(d, "pick " + Convert.i32_to_text(tab.id))
       return navigate_to(desk, tab, address.unwrap())

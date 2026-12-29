@@ -107,9 +107,10 @@ body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,tran
 #destination { flex:1; font-family:monospace; direction:ltr; unicode-bidi:isolate; user-select:text }
 #notice button { padding:0 8px }
 #notice.suggestion { border-bottom-color:var(--accent) }
-#notice.suggestion #warning { display:flex; align-items:center; gap:8px }
 #notice.suggestion #destination { color:var(--display); white-space:nowrap; overflow-x:auto; text-overflow:clip; scrollbar-width:thin }
 #notice.suggestion #follow { padding:0 12px }
+#linkKeys { font:12px system-ui,sans-serif; color:var(--dim) }
+@media(max-width:920px) { #linkKeys { display:none } }
 @media(max-width:730px) {
   #notice.suggestion { gap:6px; padding:0 8px }
   #notice.suggestion #warning { display:none }
@@ -486,6 +487,7 @@ label.sheet:has(input:disabled) { cursor:default }
   </nav>
 <div id="notice" role="status" hidden>
   <span id="warning"></span><div id="destination"></div>
+  <kbd id="linkKeys" hidden>Ctrl+Shift+O</kbd>
   <button id="follow">Open</button><button id="dismiss" title="Dismiss" aria-label="Dismiss"><svg><use href="#cross"/></svg></button>
 </div>
 
@@ -1554,9 +1556,8 @@ function desktop(state) {
   const suggestion = !!state.link;
   el('notice').hidden = !suggestion && !state.request && !state.warning;
   el('notice').classList.toggle('suggestion',suggestion);
-  if (suggestion) {
-    el('warning').innerHTML = '<svg aria-hidden="true"><use href="#layers"/></svg>New panel link';
-  } else el('warning').textContent = state.request ? 'Open this address?' : 'Photon';
+  el('linkKeys').hidden = !suggestion;
+  el('warning').textContent = suggestion ? 'Open this link?' : state.request ? 'Open this address?' : 'Photon';
   const destination = el('destination');
   const urlText = state.destination || state.request || state.warning || '';
   if (destination.textContent!==urlText) {
@@ -1567,6 +1568,8 @@ function desktop(state) {
   el('follow').textContent = suggestion ? 'Open in new panel' : 'Open';
   el('follow').title = suggestion ? 'Open in new panel (Ctrl+Shift+O)' : 'Open this address';
   el('follow').disabled = !suggestion && busy;
+  el('follow').onclick = () => send(suggestion ? 'panel-link ' + state.link : 'follow ' + state.request, state);
+  el('dismiss').onclick = () => send(suggestion ? 'close-link ' + state.link : 'dismiss', state);
   el('message').classList.toggle('note', !!state.note);
   el('message').title = state.note;
   el('message').textContent = state.note || (state.stage ? 'Esc   Return to desktop' : 'Free desktop');
@@ -1614,6 +1617,15 @@ function photon(state) {
     selected = -1;
     el('query').value = '';
   }
+  // A press started on one proposal must not finish on a different one.
+  // Give each decision its own buttons, including after a workspace switch.
+  if (current && (current.link !== state.link || current.request !== state.request ||
+      (state.link && current.epoch !== state.epoch))) {
+    for (const id of ['follow','dismiss']) {
+      const button = el(id);
+      button.replaceWith(button.cloneNode(true));
+    }
+  }
   current = state;
   if (drag && drag.sent === [state.id, ...state.rect].join(' ')) {
     drag.sent = '';
@@ -1643,8 +1655,6 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (button) send(button.dataset.action);
 });
-el('follow').onclick = () => send(current.link ? 'panel-link ' + current.link : 'follow ' + current.request);
-el('dismiss').onclick = () => send(current.link ? 'close-link ' + current.link : 'dismiss');
 el('fold').onclick = () => send('fold ' + current.id);
 el('full').onclick = () => send('stage ' + current.id);
 el('close').onclick = () => send('drop ' + current.id);
