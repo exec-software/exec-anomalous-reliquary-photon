@@ -61,6 +61,13 @@ press twice alongside two resizes. `tests/event_panels.py` checks the
 actual painted digits against a reference strip on the same display.
 Move the pointer off the button before sampling to avoid its hover tint.
 
+For [conditional scripts](docs/adr/0029-engine-conditions.md), check for
+errors in both arms before evaluating either. Keep references to binding
+cells across block exits. Copying only the current value loses mutations
+shared by sibling callbacks. Exercise the selected output while muted
+in `tests/condition_panels.py`. A frame can show the new beam while a
+button still has its hover tint. Wait for both colors before measuring.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

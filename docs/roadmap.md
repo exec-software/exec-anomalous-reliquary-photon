@@ -38,9 +38,10 @@ checks one-use activation during resize and failed dispatch. The
 [live counter](../tests/event_panels.py) checks mouse and keyboard input,
 script opt-in and restart. Network pages still run without scripts.
 
-[JavaScript control flow](adr/0029-engine-conditions.md) is in development.
-The next checks cover skipped expressions, block scope and handlers
-registered on the chosen path.
+[JavaScript conditions](adr/0029-engine-conditions.md) select a branch
+and preserve block bindings captured by listeners. The [optical switch](engine.md#conditional-scripts)
+exercises this in a live panel. The [optional reference test](../tests/engine_reference.py)
+compares the supported subset with Node.js on local fixtures.
 
 Before connecting a public website to the engine, qualify these boundaries.
 
@@ -49,7 +50,7 @@ Before connecting a public website to the engine, qualify these boundaries.
    revocation, redirects requiring fresh approval and teardown on the
    target. Keep DNS, verified HTTPS and public access separate.
 2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
-   control flow, event propagation, text shaping and accessibility. Track
+   functions, event propagation, text shaping and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.
 3. Exercise Dimension’s [proposed guest page surface](https://github.com/exec-software/exec-anomalous-dimension/blob/69f9f1b515da1268f9c61de4eddffa356ae22d78/docs/roadmap.md#guest-page-surface)
    when the app kit publishes it. The proposal covers checked drawing,

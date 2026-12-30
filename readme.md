@@ -25,19 +25,23 @@ choose their own colors.
 Try the [independent engine](docs/engine.md) on a trusted local page.
 Photon parses HTML, builds its own DOM, applies CSS and paints directly
 on the NIL canvas. The optional JavaScript interpreter can read and
-replace DOM text and handle [button clicks](docs/engine.md#button-events)
+replace DOM text, evaluate [conditions](docs/engine.md#conditional-scripts)
+and handle [button clicks](docs/engine.md#button-events)
 in a trusted panel. Scripts start disabled. On Linux the native commands
 use a [restricted worker](docs/adr/0024-linux-page-worker.md) for document
 processing. Live websites remain on WebKitGTK.
 
 ```sh
+./photon panel --scripts examples/signal.html
 ./photon panel --scripts examples/emission.html
 ./photon preview --scripts examples/spectrum.html
 ./photon render --width 420 examples/spectrum.html > spectrum.svg
 ```
 
-The first command opens a temporary Linux workspace. Change the pulse
-width with the buttons or **Tab** and **Enter**. Resize the panel to
+The first command opens the optical switch in a temporary workspace.
+Mute the signal, switch paths and restore it. The recorder should light
+up. The second command opens the pulse demo. Change the pulse width with
+the buttons or **Tab** and **Enter**. Resize the panel to
 reflow the updated document without resetting the controls. **Ctrl+Alt+O**
 adds a document with scripts off. **Ctrl+T** opens a regular browser panel
 and **Ctrl+Shift+S** pairs them. **Ctrl+R** restarts the selected local

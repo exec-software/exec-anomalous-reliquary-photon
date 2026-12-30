@@ -96,8 +96,8 @@ on every click.
 </script>
 ```
 
-The [interpreter](../code/photon/engine/javascript.ny) checks the handler
-grammar at registration. On activation it runs the matching listeners
+The [interpreter](../code/photon/engine/javascript.ny) checks all branches
+and handler bodies before running a script. On activation it runs the matching listeners
 in order. Each script retains its own bindings. Updating text inside a
 style element can change the cascade and layout. Neither a click nor a
 resize reruns the startup scripts. An error during dispatch stops the
@@ -110,6 +110,54 @@ group. A second press on the same frame is ignored while its replacement
 is pending. A resize keeps the accepted mutation and redraws at the new
 width. Script-free files and loopback pages cannot register handlers.
 Standalone preview and SVG output show the initial rendering only.
+
+## Conditional scripts
+
+Run `./photon panel --scripts examples/signal.html` from the checkout or
+`./photon panel --scripts signal.html` from the portable directory.
+Choose **Mute signal**, **Switch path** and **Restore signal**. The
+recorder should light up only after the last step. Resize the panel to
+keep your selection, or press **Ctrl+R** to restart on the detector.
+
+![Optical switch showing the recorder live and detector on standby](signal.png)
+
+The [switch](../examples/signal.html) keeps its routing state in the
+document worker. A listener can use a selected DOM handle just like a
+handle stored at startup. For example, given two output elements and a
+button with the indicated IDs, this script alternates the active label.
+
+```js
+const a = document.getElementById('detector');
+const b = document.getElementById('recorder');
+let first = true;
+document.getElementById('route').addEventListener('click', () => {
+  first = !first;
+  const active = first ? a : b;
+  if (first) {
+    b.textContent = 'Standby';
+  } else {
+    a.textContent = 'Standby';
+  }
+  active.textContent = 'Live';
+});
+```
+
+Use braces for every arm of `if`, `else if` and `else`. The values
+`false`, `0` and the empty string are false in a condition. Other
+supported values, including element handles, are true. The operators
+`&&` and `||` return the selected operand. The conditional expression
+`test ? a : b` evaluates only the chosen expression. Use `===` and
+`!==` to compare types and values or element identity. Ordering
+operators accept integers only. Loose equality and implicit numeric
+conversions are unsupported.
+
+A block's `let` and `const` names hide outer names from the beginning
+of the block. Reading one before its declaration runs fails. A listener
+registered in a selected branch keeps those bindings after the block
+ends. Declarations inside the callback start fresh on each click.
+Syntax errors anywhere in the program stop it before its first DOM
+write. Skipped paths consume the source and syntax budgets but do no
+DOM work. A runtime error in a selected arm still stops the worker.
 
 ## Loopback previews
 
@@ -215,7 +263,8 @@ an address-scoped grant and cancellation on revocation.
 4. [The interpreter](../code/photon/engine/javascript.ny) tokenizes and
    evaluates a subset of JavaScript. Each script has local bindings.
    Supported operations include initialized `let` and `const`, assignment,
-   strings, parentheses, integer arithmetic, concatenation,
+   strings, booleans, [conditions](#conditional-scripts), parentheses,
+   integer arithmetic, concatenation,
    `document.getElementById` and reading or replacing `textContent`.
    Separate statements with semicolons. Numeric results must be integers
    between −2,147,483,647 and 2,147,483,647. Division must be exact.
@@ -253,7 +302,7 @@ small subset of those specifications.
 | HTML | 65,536 bytes, 4,096 tokens, 48 levels of elements |
 | DOM | 1,024 nodes including detached nodes, 32 attributes per element, 128 KiB cumulative text |
 | JavaScript | 8 inline programs, 8,192 source bytes combined |
-| Each program | 1,024 tokens, 64 statements, 64 DOM operations, 24 expression levels, 8,192 bytes per string |
+| Each program | 1,024 tokens, 64 statements, 64 DOM operations, 16 nested conditions including `else if`, 24 expression levels, 8,192 bytes per string |
 | Click listeners | 32 per document, up to 256 active text runs per layout |
 | Each press | 64 statements and 64 DOM operations shared across listeners |
 | CSS | 16,384 bytes, 128 selectors, 131,072 class comparisons |
@@ -313,8 +362,15 @@ Run `python3 -B tests/event_broker.py` for duplicate and stale input,
 concurrent resizing and failure after a mutation. Run
 `python3 -B tests/event_panels.py` for the mouse, keyboard, disabled
 controls, visible counter, worker identity and restart.
+Use `python3 -B tests/condition_panels.py` to check the optical switch,
+muted routing, resize and restart. With Node.js installed, the optional
+`python3 -B tests/engine_reference.py --vm` compares rendered text from
+the native engine and strict VM with Node's evaluation of the same local
+fixtures. This checks the supported subset, including short-circuit
+results and block scope. It does not measure full JavaScript conformance.
 These Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
 [ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md),
-[ADR 0027](adr/0027-engine-links.md), [ADR 0028](adr/0028-engine-events.md) and
+[ADR 0027](adr/0027-engine-links.md), [ADR 0028](adr/0028-engine-events.md),
+[ADR 0029](adr/0029-engine-conditions.md) and
 [the integration gates](roadmap.md#photon-page-engine).

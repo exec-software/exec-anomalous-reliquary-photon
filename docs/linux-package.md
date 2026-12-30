@@ -68,6 +68,7 @@ workspace panel shows a recovery message. Live sites use WebKitGTK.
 From an installed package, try the sample with and without inline scripts.
 
 ```sh
+photon panel --scripts /usr/lib/anomalous-photon/signal.html
 photon panel --scripts /usr/lib/anomalous-photon/emission.html
 photon panel --scripts /usr/lib/anomalous-photon/spectrum.html
 photon preview /usr/lib/anomalous-photon/spectrum.html
@@ -75,7 +76,12 @@ photon preview --scripts /usr/lib/anomalous-photon/spectrum.html
 photon render --width 420 /usr/lib/anomalous-photon/spectrum.html > spectrum.svg
 ```
 
-In a portable directory try `./photon panel --scripts emission.html`.
+In the portable directory run `./photon panel --scripts signal.html`.
+Choose **Mute signal**, **Switch path**, then **Restore signal**. Both
+tracks stay dark until you restore the signal. The recorder then lights
+up. Press **Ctrl+R** to start again on the detector.
+
+For the pulse demo, try `./photon panel --scripts emission.html`.
 Use the pulse-width buttons or press **Tab** and **Enter**. A click
 updates the DOM, the duty cycle and the length of the bar. Resize the
 panel to check that the setting persists. Restart to return to 4 ms.
