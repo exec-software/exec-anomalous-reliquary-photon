@@ -14,6 +14,7 @@ pub struct styled_page
   tree: dom_tree
   styles: array<box_style>
   listeners: array<js_listener>
+  click_path: array<bool>
 end struct
 
 # Only original inline sources can execute. Capture them before the first
@@ -54,6 +55,28 @@ fn run_scripts(tree: dom_tree, listeners: array<js_listener>) -> text
   return ""
 end fn
 
+# Registration ends before layout. Elements can detach, but never move
+# or acquire a new parent, and text replacements cannot add buttons.
+# Mark each path once in parent-first order instead of searching up to
+# 48 levels of listeners for every button on every reflow.
+fn index_clicks(tree: dom_tree, listeners: array<js_listener>) -> array<bool>
+  let active: array<bool> = []
+  if listeners.len() == 0 then return active end if
+  for node in tree.nodes
+    active.push(false)
+  end for
+  for listener in listeners
+    active[listener.target] = true
+  end for
+  let mut id = 1
+  while id < tree.nodes.len()
+    let parent = tree.nodes[id].parent
+    if parent > 0 and active[parent] then active[id] = true end if
+    id = id + 1
+  end while
+  return active
+end fn
+
 # Build in private. A failed parse, script or cascade publishes nothing.
 # Reflow can reuse this result without running a script a second time.
 pub fn prepare_page(source: text, scripts: bool) -> Result<styled_page, text>
@@ -67,26 +90,20 @@ pub fn prepare_page(source: text, scripts: bool) -> Result<styled_page, text>
   end if
   let styled = compute_styles(tree)
   if styled.is_error() then return Result.Error(styled.unwrap_error()) end if
-  return Result.Ok(styled_page { tree: tree, styles: styled.unwrap(), listeners: listeners })
+  return Result.Ok(styled_page {
+    tree: tree, styles: styled.unwrap(), listeners: listeners, click_path: index_clicks(tree, listeners)
+  })
 end fn
 
 # Disabled is a boolean HTML attribute. Even disabled="false" disables it.
 pub fn has_click(doc: styled_page, id: i32) -> bool
-  if id < 1 or id >= doc.styles.len() or doc.tree.nodes[id].tag != "button"
+  if id < 1 or id >= doc.click_path.len() or not doc.click_path[id]
+    or id >= doc.styles.len() or doc.tree.nodes[id].tag != "button"
     or doc.styles[id].display == "none" or not attached(doc.tree, id) then return false end if
   for attr in doc.tree.nodes[id].attrs
     if attr.name == "disabled" then return false end if
   end for
-  # Ancestor listeners delegate to enabled buttons. They never add
-  # independent hit regions to ordinary elements or their text.
-  let mut cursor = id
-  while cursor > 0
-    for listener in doc.listeners
-      if listener.target == cursor then return true end if
-    end for
-    cursor = doc.tree.nodes[cursor].parent
-  end while
-  return false
+  return true
 end fn
 
 # Delivery is synchronous inside a private worker. Recompute the cascade

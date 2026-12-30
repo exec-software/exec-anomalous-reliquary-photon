@@ -147,6 +147,59 @@ def exercise(peer, replies):
         expect(b"-", prefix + hide)
     peer.sendall(b"close 12\n")
 
+    # The button has no listeners of its own. Remove it in capture.
+    # Bubbling must still reach the original ancestor, and the next
+    # frame must have neither the old group nor a new activation.
+    start(13, b"""<div id="group"><button><span>Run</span></button>
+      <button disabled>Off</button><p>Plain</p></div><p id="out">Idle</p>
+      <script>
+      const group = document.getElementById('group');
+      const out = document.getElementById('out');
+      group.addEventListener('click', e => { group.textContent = 'Done'; }, true);
+      group.addEventListener('click', e => { out.textContent = e.target.textContent + e.eventPhase; });
+      </script>""")
+    first = frame()
+    if not first.startswith(b"13 640 B1|1|1|0|0|P1|") or b"|Off|" not in first or b"|Plain|" not in first:
+        raise AssertionError(f"Unexpected delegated targets {first[:200]!r}")
+    expect(b"-", b"press 13 640 1 1")
+    expect(b"OK", b"press 13 640 1 0")
+    last = frame()
+    if not last.startswith(b"13 640 P1|") or b"|Done|" not in last or b"|Run3|" not in last:
+        raise AssertionError(f"Lost click path after removal {last[:200]!r}")
+    expect(b"-", b"press 13 640 1 0")
+    expect(b"-", b"press 13 640 2 0")
+    peer.sendall(b"close 13\n")
+
+    # A late failure in an ancestor must discard even successful target writes.
+    start(14, COUNTER.replace(b"<body>", b'<body id="parent">').replace(b"</script>", b"""
+        document.getElementById('parent').addEventListener('click', () => { const x = 1 / 0; });
+        </script>"""))
+    revision, op, _ = counter(14, 640, 0)
+    expect(b"OK", f"press 14 640 {revision} {op}".encode())
+    if frame() != b"14 640 E1":
+        raise AssertionError("Published a target mutation before the bubble listener failed")
+    expect(b"-", f"press 14 640 {revision} {op}".encode())
+
+    # At 48 levels, all 256 buttons can delegate to one element. The
+    # 257th text run drops the whole map, never a partial strip of controls.
+    for serial, count in ((15, 256), (16, 257)):
+        start(serial, b'<div id="root">' + b'<div>' * 46 + b'<button>x</button>' * count
+              + b'</div>' * 47 + b"""<script>const root = document.getElementById('root');
+              root.addEventListener('click', e => { e.target.textContent = 'Y'; });</script>""")
+        reply = frame()
+        if count == 256:
+            if not reply.startswith(b"15 640 B1|1|256|") or b"|255|255|P1|" not in reply:
+                raise AssertionError("Missing delegated control at the map limit")
+            expect(b"OK", b"press 15 640 1 255")
+            updated = frame()
+            if not updated.startswith(b"15 640 B1|2|256|") or not updated.endswith(b"|Y|"):
+                raise AssertionError("The last delegated button missed its click")
+        else:
+            if not reply.startswith(b"16 640 P1|") or reply.count(b"|x|") != count:
+                raise AssertionError("Expected intact paint with an over-limit button map")
+            expect(b"-", b"press 16 640 1 0")
+        peer.sendall(f"close {serial}\n".encode())
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

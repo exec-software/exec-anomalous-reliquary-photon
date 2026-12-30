@@ -32,6 +32,12 @@ budgets and recompute styles once, after successful dispatch.
 
 ## Tradeoffs
 
+After registration, mark which elements have a listener on their path
+in one pass from parent to child. Recheck attachment, visibility and
+disabled state before accepting a click. If the DOM later supports moving
+elements, inserting new buttons or changing registrations, update this
+index on those changes.
+
 A fixed path costs at most 48 element IDs. Scanning up to 32 listeners
 on each visit keeps ordering simple and avoids mutable per-node caches.
 The event parameter can supply ordinary values and element handles.
