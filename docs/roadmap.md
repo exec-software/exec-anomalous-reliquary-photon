@@ -49,6 +49,10 @@ hides and restores a button while preserving its listener. The
 [WebKitGTK comparison](../tests/class_reference.py) checks class order,
 raw spacing and return values on local fixtures.
 
+[Click propagation](adr/0031-engine-propagation.md) is in development.
+Keep button activation tied to the presented revision and compare
+capture, delegation, stop behavior and DOM removal with a real browser.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
