@@ -38,6 +38,10 @@ checks one-use activation during resize and failed dispatch. The
 [live counter](../tests/event_panels.py) checks mouse and keyboard input,
 script opt-in and restart. Network pages still run without scripts.
 
+[JavaScript control flow](adr/0029-engine-conditions.md) is in development.
+The next checks cover skipped expressions, block scope and handlers
+registered on the chosen path.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
