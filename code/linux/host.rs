@@ -6,6 +6,7 @@
 //! document bytes. The broker bounds the transport before Ny decodes it.
 
 mod loopback;
+mod navigation;
 mod panels;
 mod sandbox;
 mod transport;
