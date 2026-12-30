@@ -1,0 +1,139 @@
+# Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
+# SPDX-License-Identifier: MIT
+"""Exercise the native panel broker and isolated script worker without a display."""
+
+import argparse
+import os
+from pathlib import Path
+import socket
+import subprocess
+import time
+
+from engine import BUILD
+
+
+COUNTER = b"""<!doctype html><body>
+<button id="x">Increment <strong style="background:#0ff">now</strong></button>
+<div id="n">step0</div>
+<script>
+let n = 0;
+const value = document.getElementById('n');
+const x = document.getElementById('x');
+x.addEventListener('click', () => {
+    n = n + 1;
+    value.textContent = 'step' + n;
+});
+</script></body>"""
+
+
+def exercise(peer, replies):
+    def read():
+        line = replies.readline(524320)
+        if not line.endswith(b"\n"):
+            raise AssertionError("Missing or incomplete panel reply")
+        return line[:-1]
+
+    def expect(answer, request=None):
+        if request is not None:
+            peer.sendall(request + b"\n")
+        actual = read()
+        if actual != answer:
+            raise AssertionError(f"Expected {answer!r}, received {actual[:100]!r}")
+
+    def frame():
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            peer.sendall(b"poll\n")
+            result = read()
+            if result != b"-":
+                return result
+            time.sleep(0.01)
+        raise AssertionError("Timed out waiting for a panel frame")
+
+    def start(serial, page, scripts=1):
+        peer.sendall(f"start {serial} {scripts} {len(page)} 640\n".encode() + page)
+
+    def counter(serial, width, value):
+        result = frame()
+        if not result.startswith(f"{serial} {width} B1|".encode()) or f"|step{value}|".encode() not in result:
+            raise AssertionError(f"Expected step {value} at {width}, got {result[:180]!r}")
+        # The two text runs span an inline background rectangle. They
+        # share one button and only the first run may select it.
+        _, revision, count, first, group, second, other, paint, measured, *_ = result.split(b"|")
+        if (count != b"2" or first != group or first != other or int(second) <= int(first) + 1
+                or paint != b"P1" or int(measured) != width):
+            raise AssertionError(f"Incorrect button map or painted width: {result[:100]!r}")
+        return int(revision), int(first), int(second)
+
+    expect(b"READY", b"hello")
+    start(9, COUNTER)
+    width = 640
+    revision, op, second = counter(9, width, 0)
+    expect(b"-", f"press 9 640 {revision} {second}".encode())
+    expect(b"-", f"press 8 640 {revision} {op}".encode())
+    expect(b"-", f"press 9 320 {revision} {op}".encode())
+    for step in range(1, 21):
+        # Queue the duplicate and both resizes before consuming the
+        # acknowledgement. The click must survive at the newest width.
+        pressed = f"press 9 {width} {revision} {op}\n".encode()
+        width = 300 if width == 640 else 640
+        peer.sendall(pressed * 2 + f"size 9 480\nsize 9 {width}\n".encode())
+        expect(b"OK")
+        expect(b"-")
+        previous = revision
+        revision, op, _ = counter(9, width, step)
+        if revision <= previous:
+            raise AssertionError("Reflow reused an old activation revision")
+        expect(b"-", f"press 9 {width} {previous} {op}".encode())
+    peer.sendall(b"close 9\n")
+    expect(b"-", f"press 9 {width} {revision} {op}".encode())
+
+    # The first listener mutates the DOM on both clicks. A second listener
+    # fails only on the second click, before any intermediate paint is safe.
+    failing = COUNTER.replace(b"</script>", b"""
+        x.addEventListener('click', () => { const check = 1 / (2 - n); });
+        </script>""")
+    start(10, failing)
+    for step in (0, 1):
+        revision, op, _ = counter(10, 640, step)
+        expect(b"OK", f"press 10 640 {revision} {op}".encode())
+    if frame() != b"10 640 E1":
+        raise AssertionError("A failed click published a partial frame")
+    expect(b"-", f"press 10 640 {revision} {op}".encode())
+    expect(b"-", b"poll")
+
+    # Failure retires just the scripted panel. A normal file still paints
+    # but never receives a script capability, even with identical markup.
+    start(11, COUNTER, scripts=0)
+    plain = frame()
+    if not plain.startswith(b"11 640 P1|") or b"|step0|" not in plain:
+        raise AssertionError(f"Expected inert file, received {plain[:100]!r}")
+    expect(b"-", b"press 11 640 1 0")
+    peer.sendall(b"close 11\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package", type=Path, help="test an extracted Photon directory")
+    package = parser.parse_args().package
+    engine = package.resolve() / "lib/engine" if package else BUILD / "engine.native"
+    peer, broker = socket.socketpair()
+    with peer, broker, subprocess.Popen(
+            [engine, "--panel-broker", str(os.getpid())], stdin=broker, stdout=broker,
+            cwd="/", env={}) as process:
+        broker.close()
+        peer.settimeout(10)
+        try:
+            with peer.makefile("rb") as replies:
+                exercise(peer, replies)
+            peer.shutdown(socket.SHUT_WR)
+            if process.wait(timeout=10):
+                raise AssertionError("Panel broker failed during shutdown")
+        finally:
+            if process.poll() is None:
+                process.kill()
+    print("Photon broker click order, resize, refusal and failed delivery passed", flush=True)
+
+
+if __name__ == "__main__":
+    main()

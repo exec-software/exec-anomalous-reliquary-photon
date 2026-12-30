@@ -21,6 +21,8 @@ pub struct panel_document
   width: i32
   status: text
   frame_json: text
+  revision: i32
+  buttons: array<i32>
   back: bool
   forward: bool
 end struct
@@ -37,7 +39,7 @@ pub fn new_document(source: text, scripts: bool, serial: i64, origin: text) -> p
   return panel_document {
     source: if origin == "" then source else "" end if, origin: origin, issue: "",
     scripts: scripts and origin == "", serial: Convert.i64_to_text(serial),
-    width: 0, status: "opening", frame_json: "", back: false, forward: false
+    width: 0, status: "opening", frame_json: "", revision: 0, buttons: [], back: false, forward: false
   }
 end fn
 
@@ -70,8 +72,8 @@ fn canvas_frame(scene: display_list) -> Result<text, text>
       if value.is_error() then return Result.Error("Invalid text run.") end if
       let literal = to_json(value.unwrap())
       if literal.is_error() then return Result.Error("Invalid text run.") end if
-      let link = if item.owner < 0 then "" else "," + decimal(item.width) + "," + decimal(item.owner) end if
-      rows.push(prefix + decimal(item.size) + "," + truth(item.bold) + ",\"" + item.color + "\"," + literal.unwrap() + link + "]")
+      let target = if item.owner < 0 then "" else "," + decimal(item.width) + "," + decimal(item.owner) end if
+      rows.push(prefix + decimal(item.size) + "," + truth(item.bold) + ",\"" + item.color + "\"," + literal.unwrap() + target + "]")
     end if
   end for
   let payload = "{\"width\":" + decimal(scene.width) + ",\"height\":" + decimal(scene.height)
@@ -85,7 +87,7 @@ pub fn document_state(doc: panel_document) -> text
   let frame = if doc.frame_json == "" then "" else ",\"frame\":" + doc.frame_json end if
   let origin = to_json(string_value(doc.origin).unwrap()).unwrap()
   return "{\"serial\":\"" + doc.serial + "\",\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts)
-    + ",\"origin\":" + origin + ",\"issue\":\"" + doc.issue + "\"" + frame + "}"
+    + ",\"revision\":" + decimal(doc.revision) + ",\"origin\":" + origin + ",\"issue\":\"" + doc.issue + "\"" + frame + "}"
 end fn
 
 pub fn poll_document_channel() -> Option<text>
@@ -99,6 +101,7 @@ pub fn stop_document(doc: panel_document)
     writeln("close " + doc.serial)
     flush()
   end if
+  doc.buttons = []
   doc.width = 0
   doc.frame_json = ""
   doc.status = "failed"
@@ -120,6 +123,7 @@ pub fn size_document(doc: panel_document, width: i32)
   if pixels < 160 then pixels = 160 end if
   if pixels > 2048 then pixels = 2048 end if
   if doc.width == pixels then return end if
+  doc.buttons = []
   if doc.width == 0 and doc.origin != "" then
     # No URL or script flag exists in this command.
     writeln("fetch " + doc.serial + " " + decimal(pixels))
@@ -150,22 +154,51 @@ pub fn accept_frame(doc: panel_document, serial: text, width: i32, payload: text
     return true
   end if
   if doc.width != width then return false end if
-  doc.frame_json = ""
   if payload == "L1" then
+    doc.frame_json = ""
+    doc.buttons = []
     doc.status = "layout"
     return true
   end if
-  let page = if doc.origin == "" then decode_frame(payload, width) else decode_linked_frame(payload, width) end if
+  let page = decode_panel_frame(payload, width, doc.origin != "", doc.scripts)
   if page.is_ok() then
-    let encoded = canvas_frame(page.unwrap())
+    let frame = page.unwrap()
+    if frame.revision > 0 and frame.revision <= doc.revision then return false end if
+    let encoded = canvas_frame(frame.scene)
     if encoded.is_ok() then
+      doc.revision = frame.revision
+      doc.buttons = frame.buttons
       doc.frame_json = encoded.unwrap()
       doc.status = "ready"
       return true
     end if
   end if
+  doc.frame_json = ""
+  doc.buttons = []
   doc.status = "failed"
   return true
+end fn
+
+# Reconstruct a press from a group that the shell itself validated. Only
+# a fresh scripted layout can make that operation eligible a second time.
+pub fn button_action(doc: panel_document, command: text) -> text
+  if not doc.scripts or doc.origin != "" or doc.status != "ready" or doc.revision <= 0 or doc.width == 0 then return "" end if
+  let prefix = "press " + doc.serial + " " + decimal(doc.width) + " " + decimal(doc.revision) + " "
+  if not starts_with(command, prefix) or command.len() > prefix.len() + 4 then return "" end if
+  let raw = command.substr(prefix.len(), command.len() - prefix.len())
+  for op in doc.buttons
+    if raw == decimal(op) then return prefix + decimal(op) end if
+  end for
+  return ""
+end fn
+
+pub fn press_button(doc: panel_document, command: text)
+  let action = button_action(doc, command)
+  if action == "" then return end if
+  writeln(action)
+  flush()
+  # The broker acknowledges queue admission without waiting for the script.
+  if read_line_option().unwrap_or("") == "OK" then doc.buttons = [] end if
 end fn
 
 # Bind a gesture to the exact generation and viewport that painted it.

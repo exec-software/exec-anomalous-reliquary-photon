@@ -116,6 +116,7 @@ case ${1:-} in
     rustc --edition 2021 -D warnings --test code/linux/host.rs -o "$engine_dir/host.test"
     "$engine_dir/host.test"
     python3 -B tests/engine.py
+    python3 -B tests/event_broker.py
     if [[ ${PHOTON_BUILD_SCOPE:-all} != engine ]]; then check_photon; fi ;;
   *) fail "Use Djinn build or test." ;;
 esac

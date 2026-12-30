@@ -153,7 +153,7 @@ impl Buttons {
         for _ in 0..count {
             let op = field(0, 4095)?;
             let first = field(0, 4095)?;
-            if last.is_some_and(|prior| op <= prior) {
+            if matches!(last, Some(prior) if op <= prior) {
                 return Err(invalid());
             }
             if first == op {

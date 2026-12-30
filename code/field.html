@@ -141,10 +141,10 @@ body.desktop { background:radial-gradient(circle at 1px 1px,var(--pin) .8px,tran
 #reader:focus-visible { outline:1px dashed var(--accent); outline-offset:-1px }
 #reader canvas { position:sticky; top:0; display:block }
 #paper { position:relative }
-#page-links button, #page-links span { position:absolute; display:block; border-radius:2px }
-#page-links button { min-width:0; overflow:visible }
-#page-links button:hover, #page-links button:hover span { background:var(--wash) }
-#page-links button:focus-visible, #page-links button:focus-visible span {
+#page-actions button, #page-actions span { position:absolute; display:block; border-radius:2px }
+#page-actions button { min-width:0; overflow:visible }
+#page-actions button:hover, #page-actions button:hover span { background:var(--wash) }
+#page-actions button:focus-visible, #page-actions button:focus-visible span {
   outline:2px solid var(--accent); outline-offset:1px; box-shadow:0 0 0 1px var(--field)
 }
 @media(max-width:360px) { #engine-tag .name { display:none } }
@@ -581,7 +581,7 @@ label.sheet:has(input:disabled) { cursor:default }
     <span>History stays in memory</span></footer>
 </main>
   <section id="reader" aria-label="Local document" tabindex="0" hidden>
-    <div id="paper"><canvas id="page-canvas" width="0" height="0"></canvas><div id="page-links"></div></div>
+    <div id="paper"><canvas id="page-canvas" width="0" height="0"></canvas><div id="page-actions"></div></div>
   </section>
   <svg id="corner" viewBox="0 0 21 10"><path d="M11 8l6-6M16 8l1-1"/></svg>
   <svg id="leftcorner" viewBox="0 0 21 10"><path d="M11 8l6-6M16 8l1-1"/></svg>
@@ -1680,7 +1680,7 @@ function drawPage() {
       ctx.fillStyle = color;
       ctx.font = (bold ? 'bold ' : '') + size + 'px "DejaVu Sans", sans-serif';
       ctx.fillText(text,x,baseline-top);
-      if (item.length === 8) ctx.fillRect(x,baseline-top+2,item[6],Math.max(1,Math.floor(size/16)));
+      if (item.length === 8 && current.document.origin) ctx.fillRect(x,baseline-top+2,item[6],Math.max(1,Math.floor(size/16)));
     }
   }
 }
@@ -1691,13 +1691,20 @@ reader.addEventListener('scroll',queuePaint,{passive:true});
 new ResizeObserver(queuePaint).observe(reader);
 // Keep the canvas virtualized. Hit regions live at document coordinates
 // so scrolling and tabbing use the same checked geometry as painting.
-let linkFrame = '';
-function pageLinks(doc, frame) {
-  const key = frame && doc.origin ? doc.serial + ' ' + frame.width : '';
-  if (key === linkFrame) return;
-  const layer = el('page-links');
+let actionFrame = '';
+function pageActions(doc, frame) {
+  const scripted = !!(doc?.scripts && doc.revision);
+  const key = frame && (doc.origin || scripted)
+    ? doc.serial + ' ' + frame.width + (scripted ? ' ' + doc.revision : '') : '';
+  if (key === actionFrame) return;
+  const layer = el('page-actions');
+  // A DOM update replaces the hit regions. Preserve keyboard focus only
+  // for the same labelled button in the same document, never across a restart.
+  const focused = scripted && actionFrame.startsWith(doc.serial + ' ') &&
+    layer.contains(document.activeElement) ? document.activeElement : null;
+  const position = focused ? Array.from(layer.children).indexOf(focused) : -1;
   layer.replaceChildren();
-  linkFrame = key;
+  actionFrame = key;
   if (!key) return;
   let button, label, left, top;
   for (const [op,item] of frame.items.entries()) {
@@ -1706,9 +1713,10 @@ function pageLinks(doc, frame) {
     if (op === first) {
       button = document.createElement('button');
       button.type = 'button';
-      button.setAttribute('role','link');
+      if (!scripted) button.setAttribute('role','link');
       button.onclick = event => {
-        if (event.isTrusted && linkFrame === key) send('activate ' + key + ' ' + first);
+        if (event.isTrusted && actionFrame === key && !reader.hidden)
+          send((scripted ? 'press ' : 'activate ') + key + ' ' + first);
       };
       layer.append(button);
       left = x;
@@ -1724,6 +1732,9 @@ function pageLinks(doc, frame) {
     region.style.width = width + 'px';
     region.style.height = Math.min(Math.ceil(size * 1.25),frame.height - baseline + size) + 'px';
   }
+  const next = layer.children[position];
+  if (focused && next && next.getAttribute('aria-label') === focused.getAttribute('aria-label'))
+    next.focus({preventScroll:true});
 }
 function panel(state) {
   const doc = state.document, frame = doc?.status === 'ready' && doc.frame;
@@ -1735,7 +1746,7 @@ function panel(state) {
   el('engine-tag').setAttribute('aria-label',el('engine-tag').title);
   el('engine-js').hidden = !doc?.scripts;
   reader.hidden = state.folded || !frame;
-  pageLinks(doc,frame);
+  pageActions(doc,frame);
   if (frame) {
     reader.style.backgroundColor = frame.paper;
     el('paper').style.height = frame.height + 'px';
