@@ -1,6 +1,6 @@
 # 0027 · Follow links in the isolated page engine
 
-Proposed for Linux development on 2026-12-29.
+Accepted for Linux development on 2026-12-29.
 
 ## Problem
 

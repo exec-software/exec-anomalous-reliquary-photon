@@ -70,7 +70,7 @@ exits, web panels keep working and local documents need a new window.
 
 ## Loopback previews
 
-The native Linux shell can fetch one top-level document from a trusted
+The native Linux shell can follow text links on a trusted
 server on this computer. Start the [color demo](../examples/loopback_demo.py)
 from a checkout with the browser dependencies installed.
 
@@ -78,13 +78,14 @@ from a checkout with the browser dependencies installed.
 python3 examples/loopback_demo.py
 ```
 
-![The local server returned Lagoon on the second request](loopback.png)
+![The Iris link opened in Photon with Back available](loopback.png)
 
 The demo starts an in-memory server on an available loopback port,
-opens Photon and stops when you close the window. Each **Ctrl+R** visits
-the original URL again, follows a redirect and gets a new color. Resize
-the panel and the response number stays the same. The demo requires
-Python 3. The native loader runs independently of Python.
+opens Photon and stops when you close the window. Try **Ctrl+R** to
+get a new color, then select **Iris**. Try **Back** and **Forward**.
+Each visit requests a fresh response. Reload on a named swatch keeps its
+color. Resizing the panel leaves the response number unchanged. The
+demo requires Python 3. The native loader runs independently of Python.
 
 To try a server you already run, substitute its port and path here.
 
@@ -93,9 +94,18 @@ To try a server you already run, substitute its port and path here.
 ```
 
 The command starts a temporary window. The panel shows its origin.
-Home, navigation to a web page, closing the panel and replacing the
-session cancel the request and discard permission to fetch the original
-URL. Stop cancels the current attempt and leaves Reload available.
+Click underlined text or use **Tab** and **Enter**. A relative link
+starts at the final response address after redirects. Root-relative paths,
+query changes, dot segments and absolute URLs on that origin work.
+Fragment-only links and unsupported targets stay inert. No link triggers
+a request until you activate it.
+
+The broker remembers at most 32 requested addresses for this panel.
+Back and Forward revisit the requested address, including any redirects.
+A new visit after Back drops the forward entries. A failed load can be
+retried with Reload or left with Back. Home, navigation to a regular web
+page, closing the panel and replacing the session cancel the request and
+discard this history. Stop cancels the current attempt and keeps history.
 A saved layout restores a Start page. Opening an address normally still
 uses WebKitGTK. Avoid putting private data in a command-line URL because
 your shell may record it.
@@ -121,6 +131,25 @@ your shell may record it.
   complete body before starting its restricted renderer. The renderer
   receives HTML bytes with scripts off and no URL, connection or browser
   commands. There are no subresource requests.
+
+### How a link reaches the network
+
+The [worker](../code/photon/engine/links.ny) maps each text run to its
+nearest anchor. Only a network layout may add a table of up to 256 runs
+and 64 KiB of metadata inside the frame budget. The [navigation code](../code/linux/navigation.rs)
+validates the table, resolves the references and removes the addresses.
+The shell checks the remaining indices against the paint list. Consecutive
+runs for the same destination share a keyboard stop. A click identifies
+a document generation, width and checked run. Resizing or replacing the
+document invalidates the old targets.
+
+The host interface in [the HTTP client](../code/linux/loopback.rs) takes
+one checked endpoint, a request and a shared deadline and cancellation
+flag. It returns a byte stream to the bounded decoder. Linux uses TCP.
+A scripted implementation exercises the same policy without opening a
+socket. [The Anomalous delivery gate](https://github.com/exec-software/exec-anomalous/blob/e3b0e64b6f4c682c688a007e9667862237d03198/docs/adr/0351-the-gate-an-arrival-passes.md)
+does not yet expose this operation to apps. A guest adapter still needs
+an address-scoped grant and cancellation on revocation.
 
 ## Follow a document
 
@@ -200,7 +229,8 @@ The [worker](../code/photon/engine/worker.ny) prepares the document once.
 Each requested width produces one [paint frame](../code/photon/engine/frame.ny).
 The host checks its version, byte lengths, complete record count, colors,
 dimensions, geometry, font limits and text before painting or emitting SVG.
-Only text and solid rectangles cross this boundary. If layout fails at one
+Drawing operations are limited to text and solid rectangles. Network layouts
+can also include the bounded reference table above. If layout fails at one
 width, a resize can retry. If the worker fails or stalls during a request,
 the command fails and reaps the child. Run the command again to start fresh.
 
@@ -230,7 +260,10 @@ script permission, resize and recovery next to a live loopback page.
 Run `python3 -B tests/loopback_panels.py` to verify a same-origin
 redirect, refusal before contacting a different port, script suppression,
 cancellation, session privacy and reflow without another request.
-All five Python tests accept `--package DIR` for an extracted portable
+Use `python3 -B tests/loopback_links.py` for real pointer and keyboard
+navigation, folded panels, link reflow, history and cancellation.
+All six Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
-[ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md) and
+[ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md),
+[ADR 0027](adr/0027-engine-links.md) and
 [the integration gates](roadmap.md#photon-page-engine).

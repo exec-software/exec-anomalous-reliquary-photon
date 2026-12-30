@@ -92,16 +92,19 @@ lists the supported HTML, CSS and JavaScript subsets and limits.
 To try the included color demo, run `python3 loopback_demo.py` from the
 portable directory. With the Debian package installed system-wide, run
 `python3 /usr/lib/anomalous-photon/loopback_demo.py`. The demo starts
-a loopback server on this computer. Press **Ctrl+R** for the next
-color. Resizing the panel keeps the same response. Close the window to
-stop the demo.
+a loopback server on this computer. Press **Ctrl+R** for a new color.
+Click **Iris**, then use **Back** and **Forward**. The response number
+changes on each visit and stays the same when you resize the panel.
+Close the window to stop the demo.
 
 To try your own trusted server, use its port and path with
 `./photon loopback 'http://127.0.0.1:8080/index.html'`. Use the literal
 address and a port from 1024 to 65535. This command loads up to 64 KiB
 of UTF-8 HTML, with scripts off. It follows up to four redirects within
-the same origin. It makes no external asset requests. **Reload** contacts
-the original server again. **Home** discards the preview. Saved layouts
+the same origin. It makes no external asset requests. Click an underlined
+link or use **Tab** and **Enter**. The panel keeps up to 32 visits in
+memory. **Reload** retries the current address. **Home** discards the
+preview and its history. Saved layouts
 restore a Start page. Use regular browsing for public websites.
 
 ## Open a link in a new panel
