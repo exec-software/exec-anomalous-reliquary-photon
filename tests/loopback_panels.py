@@ -98,7 +98,7 @@ def check_session(window):
 def exercise(launcher, site, other):
     origin = f"http://127.0.0.1:{site.server_port}"
     foreign = f"http://127.0.0.1:{other.getsockname()[1]}"
-    site.locations = iter([FIRST, foreign + "/wrong-port", HELD, origin + LAST])
+    site.locations = iter([FIRST, foreign + "/wrong-port", HELD, origin + LAST, HELD])
     # A listening socket can catch an unexpected connection even if no
     # request headers arrive. It is never drained during this test.
     env = dict(os.environ, http_proxy=foreign, HTTP_PROXY=foreign, no_proxy="", NO_PROXY="")
@@ -195,6 +195,23 @@ def exercise(launcher, site, other):
             frame(LAST, resized=True)
             if renderer_pid(broker) != worker:
                 raise AssertionError("Resize replaced the freshly loaded document")
+            # Home must cancel a pending request and leave a Start page.
+            # A later Reload on that page cannot contact the old server.
+            site.release.clear()
+            site.cancelled.clear()
+            site.pending.clear()
+            site.sent.clear()
+            xdo("key", "ctrl+r")
+            expect(ENTRY, HELD)
+            if not site.pending.wait(3):
+                raise AssertionError("Home case did not reach the pending body")
+            xdo("key", "ctrl+h")
+            if not site.cancelled.wait(4):
+                raise AssertionError("Home left the old connection open")
+            site.release.set()
+            if not site.sent.wait(3):
+                raise AssertionError("No late body after Home")
+            xdo("key", "ctrl+r", "sleep", "0.45")
             shutdown(app, broker, worker)
             # File mode accepts --scripts. The network mode must refuse
             # that option before sending even the initial request.

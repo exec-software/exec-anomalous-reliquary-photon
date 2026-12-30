@@ -101,6 +101,16 @@ pub fn stop_document(doc: panel_document)
   doc.status = "failed"
 end fn
 
+# A retry retires only the generation. A permanent dismissal also
+# relinquishes the broker's one original URL, even after an earlier Stop.
+pub fn discard_document(doc: panel_document, connected: bool)
+  stop_document(doc)
+  if connected and doc.origin != "" then
+    writeln("forget")
+    flush()
+  end if
+end fn
+
 pub fn size_document(doc: panel_document, width: i32)
   if doc.status == "failed" then return end if
   let mut pixels = width

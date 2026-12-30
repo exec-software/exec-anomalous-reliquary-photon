@@ -1728,7 +1728,7 @@ function panel(state) {
       detail = 'This preview can only load pages from ' + doc.origin + '.';
     } else if (doc.issue === 'timeout') {
       heading = 'Request timed out';
-      detail = 'The local server took longer than five seconds to respond.';
+      detail = 'The local server didn’t respond in time.';
     } else if (doc.issue === 'fetch') {
       heading = 'Couldn’t load the preview';
       detail = 'Check the server and try a UTF-8 HTML page up to 64 KiB.';

@@ -209,16 +209,16 @@ fn drain_files(desk: session, tab: page) -> text
   return ""
 end fn
 
-fn forget_document(tab: page)
+fn forget_document(desk: session, tab: page)
   if tab.local_doc.is_some() then
-    stop_document(tab.local_doc.unwrap())
+    discard_document(tab.local_doc.unwrap(), desk.local_files)
     tab.local_doc = Option.None
     tab.busy = false
   end if
 end fn
 
 fn release(desk: session, tab: page) -> text
-  forget_document(tab)
+  forget_document(desk, tab)
   if tab.accepts_files then
     let drained = drain_files(desk, tab)
     retire_downloads(desk.downloads, tab.view.unwrap().surface.handle)
@@ -542,7 +542,7 @@ fn display(desk: session, tab: page) -> text
 end fn
 
 fn navigate_to(desk: session, tab: page, address: text) -> text
-  forget_document(tab)
+  forget_document(desk, tab)
   tab.link = no_link()
   if tab.confirm then
     let added = visit(tab.log, address)
@@ -704,7 +704,7 @@ fn attach_document(desk: session, tab: page, source: text, scripts: bool, origin
     desk.note = "No document IDs remain. Open a new window."
     return
   end if
-  forget_document(tab)
+  if tab.local_doc.is_some() then stop_document(tab.local_doc.unwrap()) end if
   desk.document_serial = desk.document_serial + 1
   tab.local_doc = Option.Some(new_document(source, scripts, desk.document_serial, origin))
   tab.warning = ""

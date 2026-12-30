@@ -332,7 +332,7 @@ fn number(value: &str, min: u64, max: u64) -> io::Result<u64> {
 }
 
 fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Result<()> {
-    let target: Option<Arc<[u8]>> = if network {
+    let mut target: Option<Arc<[u8]>> = if network {
         let mut count = [0u8; 2];
         input.read_exact(&mut count)?;
         let size = u16::from_be_bytes(count) as usize;
@@ -367,6 +367,9 @@ fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Re
                 input.read_exact(&mut source)?;
                 workspace.start(id, width, Input::Local(source, *scripts == "1"))?;
             }
+            // There is only one network preview per launch. A permanent
+            // dismissal drops the original URL while file panels keep working.
+            ["forget"] => target = None,
             ["fetch", id, width] => {
                 let id = number(id, 1, i64::MAX as u64)?;
                 let width = number(width, 160, 2048)? as u16;
@@ -453,6 +456,7 @@ mod tests {
         handle(&stream[..], &mut ready, true).unwrap();
         assert_eq!(ready, b"READY\n-\n");
         for malformed in [
+            "forget\nfetch 2 900\n",
             "fetch 2 900 /other\n",
             "fetch 2 900 1\n",
             "fetch 0 900\n",
