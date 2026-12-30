@@ -6,6 +6,7 @@ module photon.engine.css
 import nil.std.core
 import nil.std.text
 import photon.engine.dom
+import photon.engine.classes
 
 # Paint receives only normalized colors, fixed display kinds and bounded
 # dimensions. An empty background is transparent.
@@ -348,20 +349,18 @@ pub fn compute_styles(tree: dom_tree) -> Result<array<box_style>, text>
         if rule.name == node.tag then apply_style(style, rule.values) end if
       end for
       if sheet.classes.len() > 0 then
-        let classes = attribute(tree, i, "class")
-        if classes.len() > 1024 then return Result.Error(over_budget) end if
-        let tokens = split_whitespace(classes)
-        class_budget = class_budget - sheet.classes.len() * tokens.length()
-        if tokens.length() > 64 or class_budget < 0 then return Result.Error(over_budget) end if
+        let parsed = class_tokens(attribute(tree, i, "class"))
+        if parsed.is_error() then return Result.Error(over_budget) end if
+        let tokens = parsed.unwrap()
+        class_budget = class_budget - sheet.classes.len() * tokens.len()
+        if class_budget < 0 then return Result.Error(over_budget) end if
         for rule in sheet.classes
-          let mut index = 0
-          while index < tokens.length()
-            if rule.name == tokens.items[index] then
+          for token in tokens
+            if rule.name == token then
               apply_style(style, rule.values)
               break
             end if
-            index = index + 1
-          end while
+          end for
         end for
       end if
       if sheet.ids.len() > 0 then
