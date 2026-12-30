@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- Copyright (C) MMVIII - MMXXVI Execute Software. All rights reserved.
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <title>Optical switch</title>
+  <style>
+    body { margin: 0; padding: 28px; background: #131720; color: #f7f6ee }
+    .label { font-size: 14px; font-weight: bold; color: #91e1ce }
+    h1 { margin: 0; font-size: 38px }
+    .space { padding: 4px }
+    .gap { padding: 10px }
+    section { background: #202837; padding: 16px; font-size: 21px; font-weight: bold }
+    .state { color: #aab5c8; font-size: 16px }
+    .beam { background: #364358; padding: 6px }
+    .core { padding: 3px }
+    #a { color: #7de5c5 }
+    #b { color: #bfa9ff }
+    button { font-size: 21px; font-weight: bold; color: #111723; background: #e3eaf5 }
+    #gate { background: #ffc38e }
+    p { margin: 0; color: #c2ccda; font-size: 16px }
+  </style>
+  <style id="lights"></style>
+</head>
+<body>
+  <div class="label">PHOTON  /  FIELD NOTES  06</div>
+  <div class="space"></div>
+  <h1>Optical switch</h1>
+  <div class="gap"></div>
+  <section>
+    <span id="a">A</span> Detector · <span class="state" id="detector">Standby</span>
+    <div class="space"></div>
+    <div class="beam" id="beamA"><div class="core" id="coreA"></div></div>
+  </section>
+  <div class="space"></div>
+  <section>
+    <span id="b">B</span> Recorder · <span class="state" id="recorder">Standby</span>
+    <div class="space"></div>
+    <div class="beam" id="beamB"><div class="core" id="coreB"></div></div>
+  </section>
+  <div class="gap"></div>
+  <div><button id="route"> Switch path </button> · <button id="gate"> Mute signal </button></div>
+  <div class="space"></div>
+  <p id="hint">Open with --scripts to send a beam to either output.</p>
+  <script>
+    const detector = document.getElementById('detector');
+    const recorder = document.getElementById('recorder');
+    const lights = document.getElementById('lights');
+    const gate = document.getElementById('gate');
+    const liveA = '#beamA { background: #66dcbc } #coreA { background: #e1fff4 } #detector { color: #7de5c5 }';
+    const liveB = '#beamB { background: #b499fa } #coreB { background: #f4ecff } #recorder { color: #bfa9ff }';
+    const darkA = '#detector { color: #ffb36b }';
+    const darkB = '#recorder { color: #ffb36b }';
+    let path = 'A';
+    let muted = false;
+    let status = 'Live';
+    detector.textContent = status;
+    lights.textContent = liveA;
+    document.getElementById('hint').textContent = 'Switch paths while muted, then restore the signal to the selected output.';
+
+    document.getElementById('route').addEventListener('click', () => {
+      path = path === 'A' ? 'B' : 'A';
+      detector.textContent = path === 'A' ? status : 'Standby';
+      recorder.textContent = path === 'B' ? status : 'Standby';
+      if (muted) {
+        lights.textContent = path === 'A' ? darkA : darkB;
+      } else {
+        lights.textContent = path === 'A' ? liveA : liveB;
+      }
+    });
+
+    gate.addEventListener('click', () => {
+      muted = !muted;
+      status = muted ? 'Muted' : 'Live';
+      const selected = path === 'A' ? detector : recorder;
+      selected.textContent = status;
+      gate.textContent = muted ? ' Restore signal ' : ' Mute signal ';
+      if (muted) {
+        lights.textContent = path === 'A' ? darkA : darkB;
+      } else if (path === 'A') {
+        lights.textContent = liveA;
+      } else {
+        lights.textContent = liveB;
+      }
+    });
+  </script>
+</body>
+</html>
