@@ -77,9 +77,15 @@ pub fn has_click(doc: styled_page, id: i32) -> bool
   for attr in doc.tree.nodes[id].attrs
     if attr.name == "disabled" then return false end if
   end for
-  for listener in doc.listeners
-    if listener.target == id then return true end if
-  end for
+  # Ancestor listeners delegate to enabled buttons. They never add
+  # independent hit regions to ordinary elements or their text.
+  let mut cursor = id
+  while cursor > 0
+    for listener in doc.listeners
+      if listener.target == cursor then return true end if
+    end for
+    cursor = doc.tree.nodes[cursor].parent
+  end while
   return false
 end fn
 
