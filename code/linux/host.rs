@@ -5,6 +5,7 @@
 //! window and input file. A fresh, single-threaded executable processes
 //! document bytes. The broker bounds the transport before Ny decodes it.
 
+mod loopback;
 mod panels;
 mod sandbox;
 mod transport;
@@ -207,19 +208,27 @@ pub unsafe extern "C" fn main(argc: c_int, argv: *mut *mut c_char) -> c_int {
     } else {
         b""
     };
-    if role == b"--panels" {
+    if role == b"--panels" || role == b"--loopback-panels" {
         use std::os::unix::ffi::OsStrExt;
         let fields: Vec<_> = args[2..argc as usize]
             .iter()
             .map(|&arg| std::ffi::OsStr::from_bytes(CStr::from_ptr(arg).to_bytes()))
             .collect();
-        if panels::enter(&fields).is_err() {
-            eprintln!("Photon — could not launch the document workspace.");
+        if let Err(error) = panels::enter(&fields, role == b"--loopback-panels") {
+            if role == b"--loopback-panels" && error.kind() == io::ErrorKind::InvalidInput {
+                eprintln!("Photon — use photon loopback http://127.0.0.1:PORT/path with a port from 1024 to 65535.");
+            } else {
+                eprintln!("Photon — could not launch the document workspace.");
+            }
         }
         return 1;
     }
-    if role == b"--panel-broker" && argc == 3 {
-        return i32::from(panels::run(CStr::from_ptr(args[2]).to_bytes()).is_err());
+    if role == b"--panel-broker" {
+        let network = argc == 4 && CStr::from_ptr(args[3]).to_bytes() == b"--loopback";
+        if argc != 3 && !network {
+            return 1;
+        }
+        return i32::from(panels::run(CStr::from_ptr(args[2]).to_bytes(), network).is_err());
     }
     if argc == 5 && role == b"--worker" {
         let parent = CStr::from_ptr(args[4]).to_bytes();
