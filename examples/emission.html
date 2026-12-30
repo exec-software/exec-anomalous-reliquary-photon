@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- Copyright (C) MMVIII - MMXXVI Execute Software. All rights reserved.
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <title>Emission lab</title>
+  <style>
+    body { margin: 0; padding: 32px; background: #131720; color: #f9f7ee }
+    .label { font-size: 14px; font-weight: bold; color: #91e1ce }
+    h1 { font-size: 40px; margin: 0 }
+    .space { padding: 4px }
+    .gap { padding: 10px }
+    .meter { background: #222a37; padding: 22px }
+    .track { background: #384253 }
+    #beam { background: #88e8ce }
+    .guide { background: #536376; width: 50% }
+    .readout { font-size: 34px; font-weight: bold }
+    .dim { color: #a2aec2; font-size: 20px }
+    button { font-size: 21px; font-weight: bold; color: #121922; background: #88e8ce }
+    #less { background: #c1b3ff }
+    #reset { background: #ffbb86 }
+    p { color: #c8d2e1; font-size: 17px; margin: 0 }
+  </style>
+  <style id="settings">#beam { width: 40% }</style>
+</head>
+<body>
+  <div class="label">PHOTON  /  FIELD NOTES  05</div>
+  <div class="space"></div>
+  <h1>Emission lab</h1>
+  <div class="gap"></div>
+  <section class="meter">
+    <div class="label">PULSE WIDTH</div>
+    <div class="space"></div>
+    <div class="readout"><span id="reading">4</span> ms <span class="dim"> / 10 ms cycle</span></div>
+    <div class="gap"></div>
+    <div class="track"><div id="beam"><div style="padding:12px"></div></div></div>
+    <div class="space"></div>
+    <div class="guide"><div style="padding:2px"></div></div>
+    <div class="space"></div>
+    <p id="duty">40% duty cycle</p>
+  </section>
+  <div class="gap"></div>
+  <div><button id="less">−1 ms</button>  ·  <button id="more">+1 ms</button>  ·  <button id="reset">Reset</button></div>
+  <div class="space"></div>
+  <p id="hint">Open this file in a trusted Photon panel with scripts enabled to change the pulse.</p>
+  <script>
+    const reading = document.getElementById('reading');
+    const duty = document.getElementById('duty');
+    const settings = document.getElementById('settings');
+    let width = 4;
+    document.getElementById('hint').textContent = 'Choose a step or use Tab and Enter. The pulse wraps between 1 and 10 ms.';
+    document.getElementById('more').addEventListener('click', () => {
+      width = width % 10 + 1;
+      const percent = width * 10;
+      reading.textContent = width;
+      duty.textContent = percent + '% duty cycle';
+      settings.textContent = '#beam { width: ' + percent + '% }';
+    });
+    document.getElementById('less').addEventListener('click', () => {
+      width = (width + 8) % 10 + 1;
+      const percent = width * 10;
+      reading.textContent = width;
+      duty.textContent = percent + '% duty cycle';
+      settings.textContent = '#beam { width: ' + percent + '% }';
+    });
+    document.getElementById('reset').addEventListener('click', () => {
+      width = 4;
+      reading.textContent = width;
+      duty.textContent = '40% duty cycle';
+      settings.textContent = '#beam { width: 40% }';
+    });
+  </script>
+</body>
+</html>

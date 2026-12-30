@@ -25,7 +25,7 @@ package_photon() {
   install -m755 scripts/launch.sh "$target/photon"
   install -m755 "$out/photon.native" "$target/lib/photon"
   install -m755 "$engine_dir/engine.native" "$target/lib/engine"
-  install -m644 examples/spectrum.html examples/loopback_demo.py "$target/"
+  install -m644 examples/spectrum.html examples/emission.html examples/loopback_demo.py "$target/"
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
   cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
   cp docs/linux-package.md "$target/readme.md"
