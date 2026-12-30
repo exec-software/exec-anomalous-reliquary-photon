@@ -21,6 +21,8 @@ pub struct panel_document
   width: i32
   status: text
   frame_json: text
+  back: bool
+  forward: bool
 end struct
 
 pub fn local_source(path: text) -> Result<text, text>
@@ -35,7 +37,7 @@ pub fn new_document(source: text, scripts: bool, serial: i64, origin: text) -> p
   return panel_document {
     source: if origin == "" then source else "" end if, origin: origin, issue: "",
     scripts: scripts and origin == "", serial: Convert.i64_to_text(serial),
-    width: 0, status: "opening", frame_json: ""
+    width: 0, status: "opening", frame_json: "", back: false, forward: false
   }
 end fn
 
@@ -48,7 +50,7 @@ fn truth(value: bool) -> text
 end fn
 
 # Limit the number of times a large control update is copied. The worker
-# supplies no JSON, function names, links, markup or browser commands.
+# supplies no JSON, function names, markup or browser commands.
 fn combine_rows(rows: array<text>, start: i32, limit: i32) -> text
   if start == limit then return "" end if
   if start + 1 == limit then return rows[start] end if
@@ -68,7 +70,8 @@ fn canvas_frame(scene: display_list) -> Result<text, text>
       if value.is_error() then return Result.Error("Invalid text run.") end if
       let literal = to_json(value.unwrap())
       if literal.is_error() then return Result.Error("Invalid text run.") end if
-      rows.push(prefix + decimal(item.size) + "," + truth(item.bold) + ",\"" + item.color + "\"," + literal.unwrap() + "]")
+      let link = if item.owner < 0 then "" else "," + decimal(item.width) + "," + decimal(item.owner) end if
+      rows.push(prefix + decimal(item.size) + "," + truth(item.bold) + ",\"" + item.color + "\"," + literal.unwrap() + link + "]")
     end if
   end for
   let payload = "{\"width\":" + decimal(scene.width) + ",\"height\":" + decimal(scene.height)
@@ -81,7 +84,7 @@ end fn
 pub fn document_state(doc: panel_document) -> text
   let frame = if doc.frame_json == "" then "" else ",\"frame\":" + doc.frame_json end if
   let origin = to_json(string_value(doc.origin).unwrap()).unwrap()
-  return "{\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts)
+  return "{\"serial\":\"" + doc.serial + "\",\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts)
     + ",\"origin\":" + origin + ",\"issue\":\"" + doc.issue + "\"" + frame + "}"
 end fn
 
@@ -102,7 +105,7 @@ pub fn stop_document(doc: panel_document)
 end fn
 
 # A retry retires only the generation. A permanent dismissal also
-# relinquishes the broker's one original URL, even after an earlier Stop.
+# relinquishes the broker's private history, even after an earlier Stop.
 pub fn discard_document(doc: panel_document, connected: bool)
   stop_document(doc)
   if connected and doc.origin != "" then
@@ -152,7 +155,7 @@ pub fn accept_frame(doc: panel_document, serial: text, width: i32, payload: text
     doc.status = "layout"
     return true
   end if
-  let page = decode_frame(payload, width)
+  let page = if doc.origin == "" then decode_frame(payload, width) else decode_linked_frame(payload, width) end if
   if page.is_ok() then
     let encoded = canvas_frame(page.unwrap())
     if encoded.is_ok() then
@@ -162,5 +165,34 @@ pub fn accept_frame(doc: panel_document, serial: text, width: i32, payload: text
     end if
   end if
   doc.status = "failed"
+  return true
+end fn
+
+# Bind a gesture to the exact generation and viewport that painted it.
+# Build the broker command from canonical integers and fixed verbs only.
+pub fn travel_action(doc: panel_document, command: text) -> text
+  if doc.origin == "" then return "" end if
+  if command == "back" and doc.back then return command end if
+  if command == "forward" and doc.forward then return command end if
+  if doc.status != "ready" or doc.width == 0 then return "" end if
+  let prefix = "activate " + doc.serial + " " + decimal(doc.width) + " "
+  if not starts_with(command, prefix) or command.len() > prefix.len() + 4 then return "" end if
+  let raw = command.substr(prefix.len(), command.len() - prefix.len())
+  let op = Convert.try_to_i64(raw).unwrap_or(-1)
+  if op < 0 or op > 4095 or Convert.i64_to_text(op) != raw then return "" end if
+  return raw
+end fn
+
+# The reply describes the new history cursor. Fetch runs asynchronously
+# after the session has replaced the document and issued a new serial.
+pub fn travel_document(doc: panel_document, command: text) -> bool
+  let action = travel_action(doc, command)
+  if action == "" then return false end if
+  writeln("travel " + doc.serial + " " + decimal(doc.width) + " " + action)
+  flush()
+  let reply = read_line_option().unwrap_or("")
+  if reply != "01" and reply != "10" and reply != "11" then return false end if
+  doc.back = reply != "01"
+  doc.forward = reply != "10"
   return true
 end fn

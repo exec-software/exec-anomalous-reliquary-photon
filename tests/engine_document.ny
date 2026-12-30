@@ -39,6 +39,28 @@ fn main() -> i32
   check(accept_frame(next, "42", 320, "P1|320|1|#ffffff|1|Z|") and next.status == "failed", "malformed frame")
   check(index_of(document_state(next), "\"frame\"") < 0 and not next.scripts, "failed panel state")
   let origin = "http://127.0.0.1:8123"
+  let linked = new_document("", false, 47, origin)
+  linked.width = 320
+  check(accept_frame(linked, "47", 320, "D1|1|1|1|" + payload) and linked.status == "ready", "approved link")
+  check(index_of(linked.frame_json, ",280,1]") >= 0, "missing link geometry")
+  check(travel_action(linked, "activate 47 320 1") == "1", "current activation")
+  for stale in ["activate 46 320 1", "activate 47 321 1", "activate 47 320 01", "activate 47 320 -1",
+                "activate 47 320 4096", "activate 47 320 /x", "activate 47 320 1\n", "back", "forward"]
+    check(travel_action(linked, stale) == "", "stale or malformed activation")
+  end for
+  linked.back = true
+  check(travel_action(linked, "back") == "back", "history state")
+  linked.width = 480
+  check(travel_action(linked, "activate 47 320 1") == "", "reflowed document")
+  let local = new_document("local", false, 48, "")
+  local.width = 320
+  check(accept_frame(local, "48", 320, "D1|1|1|1|" + payload) and local.status == "failed", "local link grant")
+  for prefix in ["D1|1|0|0|", "D1|1|2|2|", "D1|1|1|0|", "D1|1|1|2|", "D1|0|", "D1|257|",
+                 "D1|2|1|1|1|1|", "D1|1|01|1|", "A1|1|1|2|/x|"]
+    let invalid = new_document("", false, 49, origin)
+    invalid.width = 320
+    check(accept_frame(invalid, "49", 320, prefix + payload) and invalid.status == "failed", "bad link table")
+  end for
   for reason in ["N1", "N2", "N3"]
     let preview = new_document("never paint these bytes", true, 43, origin)
     check(preview.source == "" and not preview.scripts, "network source or script permission")

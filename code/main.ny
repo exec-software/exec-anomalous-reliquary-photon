@@ -250,10 +250,12 @@ fn queue_command(ui: shell, desk: session, id: i32, packet: text)
   let shown = Convert.try_to_i64(message.substr(0, at)).unwrap_or(-1)
   let command = message.substr(at + 1, message.len() - at - 1)
   if id == 0 then
+    if starts_with(command, "activate ") then return end if
     if shown != front(desk.layout) and not starts_with(command, "desk") then return end if
   else
     let space = current_space(desk.layout)
     if shown != id or desk.overlay != "" or locate(desk.layout, id).is_none() then return end if
+    if (command == "back" or command == "forward") and id != front(desk.layout) then return end if
     if space.stage != 0 and space.stage != id and space.pair != id then return end if
     if (starts_with(command, "preview ") or starts_with(command, "move ")) and
       not starts_with(command, "preview " + Convert.i32_to_text(id) + " ") and
@@ -369,7 +371,7 @@ fn run(ui: shell, desk: session, markup: text, options: launch_options) -> text
       let command = ui.command
       ui.command = ""
       if ui.origin != 0 and ui.origin != front(desk.layout) and
-        (starts_with(command, "open ") or command == "home" or command == "reload") then
+        (starts_with(command, "open ") or starts_with(command, "activate ") or command == "home" or command == "reload") then
         let picked = arrange(desk, "pick " + Convert.i32_to_text(ui.origin))
         if picked != "" then return picked end if
       end if
