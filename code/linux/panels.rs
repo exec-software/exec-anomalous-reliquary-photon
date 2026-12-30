@@ -3,7 +3,7 @@
 
 //! The workspace UI talks only to the broker. Each live generation owns
 //! one supervised worker thread, one requested width and at most one reply.
-//! No poll, close or resize waits for a renderer to finish.
+//! No poll, press, close or resize waits for a renderer to finish.
 
 use super::navigation::{Bindings, Navigation};
 use super::{getppid, invalid, loopback, reserve_stdio, Renderer};
@@ -117,20 +117,99 @@ impl Input {
         // A worker receives source bytes only after acknowledging confinement.
         // The last newline is a delimiter outside the declared source length.
         bytes.push(b'\n');
-        render(
-            slot,
-            if scripts { "1" } else { "0" },
-            &bytes,
-            base.as_deref(),
-        )
-        .map_err(|_| Failure::Renderer)
+        let mode = match base.as_deref() {
+            Some(url) => Mode::Network(url),
+            None if scripts => Mode::Scripted { revision: 0 },
+            None => Mode::File,
+        };
+        render(slot, mode, &bytes).map_err(|_| Failure::Renderer)
+    }
+}
+
+// The shell checks the table against the decoded text runs. Only the
+// first run of each group can select a button in the worker.
+struct Buttons {
+    revision: u16,
+    targets: Vec<u16>,
+}
+
+impl Buttons {
+    fn decode(line: &[u8], previous: u16) -> io::Result<Self> {
+        let mut input = line.strip_prefix(b"B1|").ok_or_else(invalid)?;
+        let mut field = |min, max| {
+            let end = input
+                .iter()
+                .take(6)
+                .position(|&b| b == b'|')
+                .ok_or_else(invalid)?;
+            let raw = std::str::from_utf8(&input[..end]).map_err(|_| invalid())?;
+            input = &input[end + 1..];
+            number(raw, min, max).map(|n| n as u16)
+        };
+        let revision = field(u64::from(previous) + 1, u16::MAX.into())?;
+        let count = field(1, 256)?;
+        let mut targets = Vec::new();
+        let mut last = None;
+        for _ in 0..count {
+            let op = field(0, 4095)?;
+            let first = field(0, 4095)?;
+            if last.is_some_and(|prior| op <= prior) {
+                return Err(invalid());
+            }
+            if first == op {
+                targets.push(op);
+            } else if targets.last() != Some(&first) {
+                return Err(invalid());
+            }
+            last = Some(op);
+        }
+        if !input.starts_with(b"P1|") {
+            return Err(invalid());
+        }
+        Ok(Self { revision, targets })
+    }
+}
+
+enum Mode<'a> {
+    File,
+    Scripted { revision: u16 },
+    Network(&'a str),
+}
+
+impl Mode<'_> {
+    fn layout(&self, width: u16) -> String {
+        let prefix = match self {
+            Self::File => "",
+            Self::Scripted { .. } => "events ",
+            Self::Network(_) => "links ",
+        };
+        format!("{prefix}{width}\n")
+    }
+
+    fn decode(&mut self, line: Vec<u8>) -> io::Result<State> {
+        if let Self::Network(url) = self {
+            let (bindings, line) = Bindings::decode(url, line)?;
+            return Ok(State::Ready(line, bindings, None));
+        }
+        let buttons = if line.starts_with(b"P1|") || line == b"L1\n" {
+            None
+        } else if let Self::Scripted { revision } = self {
+            let buttons = Buttons::decode(&line, *revision)?;
+            *revision = buttons.revision;
+            Some(buttons)
+        } else {
+            return Err(invalid());
+        };
+        Ok(State::Ready(line, Bindings::default(), buttons))
     }
 }
 
 enum State {
     Pending,
     Idle,
-    Ready(Vec<u8>, Bindings),
+    Ready(Vec<u8>, Bindings, Option<Buttons>),
+    Published(Buttons),
+    Pressed { width: u16, revision: u16, op: u16 },
     Failed(Failure),
     Closed,
 }
@@ -141,6 +220,37 @@ struct Slot {
     interrupt: Option<UnixStream>,
 }
 
+impl Slot {
+    fn request(&mut self, mode: &Mode<'_>) -> Option<(u16, String)> {
+        let (width, command) = match self.state {
+            State::Pending => (self.width, mode.layout(self.width)),
+            State::Pressed {
+                width,
+                revision,
+                op,
+            } => (width, format!("click {width} {revision} {op}\n")),
+            _ => return None,
+        };
+        // A resize cannot drop an accepted click. Dispatch against its
+        // original frame once, then reflow the changed DOM if necessary.
+        self.state = if width == self.width {
+            State::Idle
+        } else {
+            State::Pending
+        };
+        Some((width, command))
+    }
+
+    fn poll(&mut self) -> State {
+        let next = match &mut self.state {
+            State::Ready(_, _, buttons) => buttons.take().map_or(State::Idle, State::Published),
+            State::Failed(_) => State::Idle,
+            _ => return State::Idle,
+        };
+        std::mem::replace(&mut self.state, next)
+    }
+}
+
 struct Panel {
     id: u64,
     slot: Arc<Mutex<Slot>>,
@@ -148,8 +258,13 @@ struct Panel {
     cancelled: Arc<AtomicBool>,
 }
 
-fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8], base: Option<&str>) -> io::Result<()> {
+fn render(slot: &Mutex<Slot>, mut mode: Mode<'_>, source: &[u8]) -> io::Result<()> {
     let mut start = Instant::now();
+    let scripts = if matches!(mode, Mode::Scripted { .. }) {
+        "1"
+    } else {
+        "0"
+    };
     let mut renderer = Renderer::new(source.len() - 1, scripts)?;
     {
         let mut current = slot.lock().unwrap();
@@ -160,15 +275,14 @@ fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8], base: Option<&str>) 
     }
     renderer.prepare(source, start)?;
     loop {
-        let width = {
+        let (width, command) = {
             let mut current = slot.lock().unwrap();
-            match current.state {
-                State::Closed => return Ok(()),
-                State::Pending => {
-                    current.state = State::Idle;
-                    current.width
-                }
-                _ => {
+            if matches!(current.state, State::Closed) {
+                return Ok(());
+            }
+            match current.request(&mode) {
+                Some(request) => request,
+                None => {
                     drop(current);
                     // Detect a crash even when there are no resize commands.
                     if renderer.worker.0.try_wait()?.is_some() {
@@ -180,21 +294,13 @@ fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8], base: Option<&str>) 
                 }
             }
         };
-        let mode = if base.is_some() { "links " } else { "" };
-        let line = renderer.frame(format!("{mode}{width}\n").as_bytes(), start)?;
-        let (bindings, line) = if let Some(url) = base {
-            Bindings::decode(url, line)?
-        } else if line.starts_with(b"P1|") || line == b"L1\n" {
-            (Bindings::default(), line)
-        } else {
-            return Err(invalid());
-        };
+        let frame = mode.decode(renderer.frame(command.as_bytes(), start)?)?;
         let mut current = slot.lock().unwrap();
         if matches!(current.state, State::Closed) {
             return Ok(());
         }
         if current.width == width {
-            current.state = State::Ready(line, bindings);
+            current.state = frame;
         }
         start = Instant::now();
     }
@@ -236,12 +342,35 @@ impl Panel {
     fn resize(&self, width: u16) {
         let mut current = self.slot.lock().unwrap();
         current.width = width;
-        if !matches!(current.state, State::Failed(_)) {
+        if !matches!(
+            current.state,
+            State::Failed(_) | State::Closed | State::Pressed { .. }
+        ) {
             current.state = State::Pending;
             if let Some(task) = &self.task {
                 task.thread().unpark();
             }
         }
+    }
+
+    fn press(&self, width: u16, revision: u16, op: u16) -> bool {
+        let mut current = self.slot.lock().unwrap();
+        let State::Published(buttons) = &current.state else {
+            return false;
+        };
+        if current.width != width || buttons.revision != revision || !buttons.targets.contains(&op)
+        {
+            return false;
+        }
+        current.state = State::Pressed {
+            width,
+            revision,
+            op,
+        };
+        if let Some(task) = &self.task {
+            task.thread().unpark();
+        }
+        true
     }
 
     fn close(self) -> Option<JoinHandle<()>> {
@@ -296,6 +425,12 @@ impl Workspace {
         }
     }
 
+    fn press(&self, id: u64, width: u16, revision: u16, op: u16) -> bool {
+        self.panels
+            .iter()
+            .any(|panel| panel.id == id && panel.press(width, revision, op))
+    }
+
     fn poll(&mut self, out: &mut impl Write) -> io::Result<()> {
         // Rotate on every completed response to keep a resizing panel from
         // starving its neighbours. No slot lock is held during output.
@@ -303,17 +438,11 @@ impl Workspace {
             let panel = self.panels.pop_front().unwrap();
             let (width, state) = {
                 let mut slot = panel.slot.lock().unwrap();
-                let outcome = match slot.state {
-                    State::Ready(..) | State::Failed(_) => {
-                        std::mem::replace(&mut slot.state, State::Idle)
-                    }
-                    _ => State::Idle,
-                };
-                (slot.width, outcome)
+                (slot.width, slot.poll())
             };
             let id = panel.id;
             match state {
-                State::Ready(frame, bindings) => {
+                State::Ready(frame, bindings, _) => {
                     if let Some(nav) = &mut self.navigation {
                         nav.publish(id, width, bindings);
                     }
@@ -410,6 +539,14 @@ fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Re
                     .begin(id)?;
                 workspace.start(id, width, Input::Loopback(url))?;
             }
+            ["press", id, width, revision, op] => {
+                let id = number(id, 1, i64::MAX as u64)?;
+                let width = number(width, 160, 2048)? as u16;
+                let revision = number(revision, 1, u16::MAX.into())? as u16;
+                let op = number(op, 0, 4095)? as u16;
+                let accepted = workspace.press(id, width, revision, op);
+                out.write_all(if accepted { b"OK\n" } else { b"-\n" })?;
+            }
             ["size", id, width] => {
                 let id = number(id, 1, i64::MAX as u64)?;
                 let width = number(width, 160, 2048)? as u16;
@@ -477,9 +614,122 @@ mod tests {
             "close 01\n",
             "close 0\n",
             "fetch 1 640\n",
+            "press 1 640 0 0\n",
+            "press 1 640 65536 0\n",
+            "press 1 640 1 4096\n",
+            "press 1 640 1 00\n",
+            "press 1 640 1 0 extra\n",
         ] {
             assert!(handle(bad.as_bytes(), io::sink(), false).is_err(), "{bad}");
         }
+    }
+
+    const BUTTONS: &[u8] = b"B1|7|3|0|0|2|0|4|4|P1|paint\n";
+
+    #[test]
+    fn only_scripted_layouts_can_publish_button_groups() {
+        let mut network = Mode::Network("http://127.0.0.1:8123/");
+        let mut scripts = Mode::Scripted { revision: 0 };
+        assert_eq!(Mode::File.layout(320), "320\n");
+        assert_eq!(network.layout(320), "links 320\n");
+        assert_eq!(scripts.layout(320), "events 320\n");
+        assert!(Mode::File.decode(BUTTONS.to_vec()).is_err());
+        assert!(network.decode(BUTTONS.to_vec()).is_err());
+        assert!(scripts.decode(b"A1|1|0|1|/|P1|paint\n".to_vec()).is_err());
+        for plain in [&b"P1|paint\n"[..], b"L1\n"] {
+            assert!(matches!(
+                scripts.decode(plain.to_vec()),
+                Ok(State::Ready(_, _, None))
+            ));
+        }
+        assert!(scripts.decode(BUTTONS.to_vec()).is_ok());
+        assert!(scripts.decode(BUTTONS.to_vec()).is_err());
+        assert!(scripts.decode(b"B1|6|1|0|0|P1|paint\n".to_vec()).is_err());
+        assert!(scripts
+            .decode(b"B1|65535|1|4095|4095|P1|paint\n".to_vec())
+            .is_ok());
+    }
+
+    #[test]
+    fn reject_ambiguous_or_oversized_button_tables() {
+        for fields in [
+            "0|1|0|0|",
+            "65536|1|0|0|",
+            "01|1|0|0|",
+            "1|0|",
+            "1|257|",
+            "1|1|0|",
+            "1|1|0|+0|",
+            "1|1|00|0|",
+            "1|1|4096|4096|",
+            "1|1|1|0|",
+            "1|2|1|1|1|1|",
+            "1|2|1|1|0|0|",
+            "1|3|1|1|2|2|3|1|",
+            "1|2|0|0|3|1|",
+            "1|1|0|0|D1|",
+            "1|1|0|0|1|1|",
+        ] {
+            let frame = format!("B1|{fields}P1|paint\n");
+            assert!(Buttons::decode(frame.as_bytes(), 0).is_err(), "{fields}");
+        }
+    }
+
+    #[test]
+    fn one_press_per_published_revision_survives_queued_resize() {
+        let mut workspace = Workspace::default();
+        let mut mode = Mode::Scripted { revision: 0 };
+        let panel = Panel::new(9, 640);
+        let slot = panel.slot.clone();
+        slot.lock().unwrap().state = mode.decode(BUTTONS.to_vec()).unwrap();
+        workspace.panels.push_back(panel);
+        assert!(!workspace.press(9, 640, 7, 0)); // Frame still in transit.
+        let mut frame = Vec::new();
+        workspace.poll(&mut frame).unwrap();
+        assert_eq!(frame, [&b"9 640 "[..], BUTTONS].concat());
+        assert!(!workspace.press(8, 640, 7, 0));
+        assert!(!workspace.press(9, 320, 7, 0));
+        assert!(!workspace.press(9, 640, 6, 0));
+        assert!(!workspace.press(9, 640, 7, 2)); // Member, not a group head.
+        assert!(!workspace.press(9, 640, 7, 3));
+        assert!(workspace.press(9, 640, 7, 4));
+        assert!(!workspace.press(9, 640, 7, 0));
+        workspace.panels[0].resize(480);
+        workspace.panels[0].resize(320);
+        workspace.poll(&mut io::sink()).unwrap();
+        let mut current = slot.lock().unwrap();
+        assert_eq!(
+            current.request(&mode),
+            Some((640, "click 640 7 4\n".into()))
+        );
+        assert_eq!(current.request(&mode), Some((320, "events 320\n".into())));
+        assert_eq!(current.request(&mode), None);
+        current.state = mode.decode(b"B1|9|1|0|0|P1|paint\n".to_vec()).unwrap();
+        drop(current);
+        workspace.poll(&mut io::sink()).unwrap();
+        assert!(!workspace.press(9, 320, 7, 0));
+        workspace.panels[0].resize(480);
+        assert!(!workspace.press(9, 480, 9, 0));
+        assert!(!workspace.press(9, 320, 9, 0));
+    }
+
+    #[test]
+    fn failed_and_closed_workers_revoke_activation() {
+        let mut reply = Vec::new();
+        handle(&b"hello\npress 9 640 7 0\npoll\n"[..], &mut reply, false).unwrap();
+        assert_eq!(reply, b"READY\n-\n-\n");
+        let panel = Panel::new(9, 640);
+        let slot = panel.slot.clone();
+        slot.lock().unwrap().state = State::Failed(Failure::Renderer);
+        assert!(!panel.press(640, 7, 0));
+        slot.lock().unwrap().state = State::Published(Buttons::decode(BUTTONS, 0).unwrap());
+        assert!(panel.press(640, 7, 0));
+        panel.close();
+        assert!(slot
+            .lock()
+            .unwrap()
+            .request(&Mode::Scripted { revision: 7 })
+            .is_none());
     }
 
     #[test]
@@ -512,10 +762,12 @@ mod tests {
     fn stale_frames_and_closed_generations_disappear_immediately() {
         let first = Panel::new(1, 800);
         let second = Panel::new(2, 400);
-        first.slot.lock().unwrap().state = State::Ready(b"old\n".to_vec(), Bindings::default());
+        first.slot.lock().unwrap().state =
+            State::Ready(b"old\n".to_vec(), Bindings::default(), None);
         first.resize(600);
         first.resize(480);
-        second.slot.lock().unwrap().state = State::Ready(b"L1\n".to_vec(), Bindings::default());
+        second.slot.lock().unwrap().state =
+            State::Ready(b"L1\n".to_vec(), Bindings::default(), None);
         let mut workspace = Workspace::default();
         workspace.panels.extend([first, second]);
         let mut reply = Vec::new();
