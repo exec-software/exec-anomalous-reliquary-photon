@@ -103,13 +103,66 @@ style element can change the cascade and layout. Neither a click nor a
 resize reruns the startup scripts. An error during dispatch stops the
 worker and discards all intermediate changes. Restart the panel to recover.
 
-Only visible text inside enabled buttons with listeners becomes active.
+Only visible text inside enabled buttons becomes active, and only if
+the button or one of its ancestors has a click listener.
 The worker groups wrapped and styled fragments into one keyboard stop.
 Each click refers to a document generation, layout revision, width and
 group. A second press on the same frame is ignored while its replacement
 is pending. A resize keeps the accepted mutation and redraws at the new
 width. Script-free files and loopback pages cannot register handlers.
 Standalone preview and SVG output show the initial rendering only.
+
+## Click propagation
+
+Run `./photon panel --scripts examples/relay.html` in a checkout or
+`./photon panel --scripts relay.html` in the portable directory.
+**Transmit** lights all three rows. **Absorb** stops the click before
+it bubbles back to the panel. **Reset** has no listener of its own.
+Press **Tab** and **Enter** to activate it through its parent.
+
+![Relay showing all three phases after Transmit](relay.png)
+
+One listener can handle a group of buttons. In this example the same
+callback receives both clicks and reads the activated button's label.
+
+```html
+<div id="channel"><button>Blue</button><button>Green</button></div>
+<p id="selection">Choose a channel</p>
+<script>
+  const selection = document.getElementById('selection');
+  const channel = document.getElementById('channel');
+  channel.addEventListener('click', e => {
+    selection.textContent = e.target.textContent;
+  });
+</script>
+```
+
+A listener accepts `() => {}`, `e => {}` or `(e) => {}`. Pass a third
+argument of `true` to listen during capture. Omit it or use `false` for
+the return path. The argument must be a literal boolean.
+
+| Property | Value during dispatch |
+| --- | --- |
+| `e.target` | The activated button, including when its label contains nested elements |
+| `e.currentTarget` | The element whose listener is running |
+| `e.eventPhase` | 1 during capture, 2 at the button, 3 during bubbling |
+| `e.type` | `"click"` |
+| `e.bubbles` | `true`, even if a listener stops this click |
+
+Photon records the element path at the start of the click. Capture
+runs from the outside inward. Both groups at the button see phase 2,
+with capture listeners first. The return path runs outward. Each
+group runs in registration order. Replacing an ancestor's text during
+dispatch leaves the original path intact for that press.
+
+Call `e.stopPropagation()` to finish the current group and skip later
+groups. Call `e.stopImmediatePropagation()` to skip the rest of this
+group too. Both calls let the current callback finish. Each property
+read or stop call uses one DOM operation. A script can keep the target
+element. The parameter itself is read-only and cannot be saved or
+passed around. Only direct property reads and the two stop statements
+are supported. There is no scripted dispatch or listener registration
+inside a callback.
 
 ## Conditional scripts
 
@@ -315,9 +368,9 @@ an address-scoped grant and cancellation on revocation.
    reading or replacing `textContent`.
    Separate statements with semicolons. Numeric results must be integers
    between −2,147,483,647 and 2,147,483,647. Division must be exact.
-   A [button click listener](#button-events) can use a zero-argument
-   arrow block. General functions, event objects, bubbling, loops,
-   promises and other object access remain outside the subset.
+   [Button clicks](#button-events) support arrow blocks and a bounded
+   [event parameter](#click-propagation). General functions, other events,
+   loops, promises and arbitrary object access remain outside the subset.
 5. [The CSS pass](../code/photon/engine/css.ny) combines defaults, style
    sheets in the document and inline styles. It supports single tag, class
    and ID selectors, comma lists, source order, inheritance, block, inline
@@ -423,9 +476,16 @@ under Xvfb. It requires PyGObject and GTK 4 and WebKit 6.0 introspection
 data. All fixture source is local. The comparison includes raw attribute
 spelling before the renderer collapses whitespace.
 
+Run `python3 -B tests/relay_panels.py` to check capture, stopping and
+delegated reset through the live Linux controls. With the same WebKitGTK
+dependencies, `python3 -B tests/propagation_reference.py --vm` compares
+listener order, phase, target, stop behavior and detachment across the
+worker, the strict VM and a reference browser.
+
 These Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
 [ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md),
 [ADR 0027](adr/0027-engine-links.md), [ADR 0028](adr/0028-engine-events.md),
-[ADR 0029](adr/0029-engine-conditions.md), [ADR 0030](adr/0030-engine-classes.md) and
+[ADR 0029](adr/0029-engine-conditions.md), [ADR 0030](adr/0030-engine-classes.md),
+[ADR 0031](adr/0031-engine-propagation.md) and
 [the integration gates](roadmap.md#photon-page-engine).
