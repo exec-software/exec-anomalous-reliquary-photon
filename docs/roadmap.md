@@ -32,6 +32,12 @@ mouse and keyboard input, reflow, history branching and cancellation.
 The [HTTP client](../code/linux/loopback.rs) runs over a single exchange
 supplied by Linux or an offline fixture.
 
+[Button events](adr/0028-engine-events.md) in trusted local panels now
+retain script bindings across clicks and reflow. The [broker test](../tests/event_broker.py)
+checks one-use activation during resize and failed dispatch. The
+[live counter](../tests/event_panels.py) checks mouse and keyboard input,
+script opt-in and restart. Network pages still run without scripts.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
@@ -39,11 +45,13 @@ Before connecting a public website to the engine, qualify these boundaries.
    revocation, redirects requiring fresh approval and teardown on the
    target. Keep DNS, verified HTTPS and public access separate.
 2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
-   scopes and events, text shaping, hit testing and accessibility. Track
+   control flow, event propagation, text shaping and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.
-3. Draw checked frames on a native Dimension surface on Linux and the guest.
-   Keep the existing renderer available during qualification. Verify input,
-   navigation, cancellation, resize and teardown on each host.
+3. Exercise Dimension’s [proposed guest page surface](https://github.com/exec-software/exec-anomalous-dimension/blob/69f9f1b515da1268f9c61de4eddffa356ae22d78/docs/roadmap.md#guest-page-surface)
+   when the app kit publishes it. The proposal covers checked drawing,
+   scale and scroll, focus and one-use activation on a presented revision.
+   Test overlapping panels, cancelled gestures and teardown on the guest.
+   Keep the trusted Linux controls available during qualification.
 
 [The engine SDK update](adr/0023-engine-sdk.md) moves UTF-8 encoding
 into NIL. The Linux canvas now opens silently. Keep both execution routes

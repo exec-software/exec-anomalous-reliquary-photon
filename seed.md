@@ -53,6 +53,14 @@ releases all entries. Check both with
 `tests/loopback_panels.py`. A listening second port catches a wrong
 connection even when the server never sees a complete HTTP request.
 
+For [button events](docs/adr/0028-engine-events.md), a pending resize
+can arrive before the worker consumes a click. Preserve the approved
+click against its original width, then reflow the changed DOM. Only the
+newest layout can publish a target. `tests/event_broker.py` sends each
+press twice alongside two resizes. `tests/event_panels.py` checks the
+actual painted digits against a reference strip on the same display.
+Move the pointer off the button before sampling to avoid its hover tint.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

@@ -951,6 +951,9 @@ pub fn dispatch(desk: session, command: text) -> text
       stop_document(doc)
       tab.busy = false
       return ""
+    else if starts_with(command, "press ") then
+      if desk.local_files then press_button(doc, command) end if
+      return ""
     else if command == "back" or command == "forward" or starts_with(command, "activate ") then
       if desk.local_files and desk.document_serial < 9223372036854775807 and travel_document(doc, command) then
         attach_document(desk, tab, "", false, doc.origin)

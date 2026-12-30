@@ -48,7 +48,7 @@ impl Bindings {
         for _ in 0..count {
             let op = field(&mut input, 4095)?;
             let len = field(&mut input, 2048)?;
-            if previous.is_some_and(|prior| op <= prior)
+            if matches!(previous, Some(prior) if op <= prior)
                 || len == 0
                 || input.get(len) != Some(&b'|')
             {

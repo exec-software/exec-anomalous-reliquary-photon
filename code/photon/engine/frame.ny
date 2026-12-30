@@ -160,40 +160,64 @@ pub fn decode_frame(payload: text, width: i32) -> Result<display_list, text>
   return Result.Ok(page)
 end fn
 
-# Only network panels accept the broker's operation table. Reuse owner on
-# the decoded side for a focus group, never a renderer DOM handle.
-pub fn decode_linked_frame(payload: text, width: i32) -> Result<display_list, text>
-  if not starts_with(payload, "D1|") then return decode_frame(payload, width) end if
-  if payload.len() > max_frame_bytes then return Result.Error("Link table exceeds frame budget.") end if
+# Active targets in the shell are paint-operation groups. The worker
+# never supplies callbacks, DOM handles or control markup.
+pub struct panel_frame
+  scene: display_list
+  revision: i32
+  buttons: array<i32>
+end struct
+
+pub fn decode_panel_frame(payload: text, width: i32, network: bool, scripts: bool) -> Result<panel_frame, text>
+  let links = network and not scripts and starts_with(payload, "D1|")
+  let events = scripts and not network and starts_with(payload, "B1|")
+  if not links and not events then
+    let plain = decode_frame(payload, width)
+    if plain.is_error() then return Result.Error(plain.unwrap_error()) end if
+    return Result.Ok(panel_frame { scene: plain.unwrap(), revision: 0, buttons: [] })
+  end if
+  if payload.len() > max_frame_bytes then return Result.Error("Target table exceeds frame budget.") end if
   let reader = frame_reader { source: payload, bytes: to_bytes(payload), pos: 3 }
+  let revision = if events then number_field(reader, 65535) else 0 end if
+  if events and revision < 1 then return Result.Error("Invalid button revision.") end if
   let count = number_field(reader, 256)
-  if count < 1 then return Result.Error("Invalid link count.") end if
+  if count < 1 then return Result.Error("Invalid target count.") end if
   let ops: array<i32> = []
   let groups: array<i32> = []
+  let buttons: array<i32> = []
   let mut previous = -1
   let mut group = -1
   while ops.len() < count
     let op = number_field(reader, max_operations - 1)
     let first = number_field(reader, op)
-    if op <= previous or first < 0 or (first != op and (first != group or previous + 1 != op)) then
-      return Result.Error("Invalid link order.")
+    if op <= previous or first < 0 or (first != op and (first != group or (links and previous + 1 != op))) then
+      return Result.Error("Invalid target order.")
     end if
+    if events and first == op then buttons.push(first) end if
     ops.push(op)
     groups.push(first)
     previous = op
     group = first
   end while
   let decoded = decode_frame(payload.substr(reader.pos, payload.len() - reader.pos), width)
-  if decoded.is_error() then return decoded end if
+  if decoded.is_error() then return Result.Error(decoded.unwrap_error()) end if
   let page = decoded.unwrap()
   let mut index = 0
   while index < count
     let op = ops[index]
     if op >= page.items.len() or page.items[op].kind != "text" then
-      return Result.Error("A link must identify painted text.")
+      return Result.Error("A target must identify painted text.")
+    end if
+    if groups[index] != op then
+      # An inline background can separate fragments of one button.
+      let mut gap = ops[index - 1] + 1
+      while gap < op
+        if page.items[gap].kind != "rect" then return Result.Error("Disjoint button text.") end if
+        gap = gap + 1
+      end while
     end if
     page.items[op].owner = groups[index]
     index = index + 1
   end while
-  return decoded
+  return Result.Ok(panel_frame { scene: page, revision: revision, buttons: buttons })
 end fn
