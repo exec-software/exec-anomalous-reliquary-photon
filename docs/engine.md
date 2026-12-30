@@ -68,6 +68,49 @@ text. The WebView never loads the local document. If a worker exits or
 a reflow times out, only its panel needs restarting. If the broker itself
 exits, web panels keep working and local documents need a new window.
 
+## Button events
+
+From a checkout, run `./photon panel --scripts examples/emission.html`.
+In the portable directory use `./photon panel --scripts emission.html`.
+Choose **+1 ms**, **−1 ms** or **Reset**. Try **Tab** and **Enter**,
+then resize. The pulse length stays put while the bar adjusts to the new
+width. **Ctrl+R** starts over at 4 ms.
+
+![Photon after three clicks on the pulse-width control](emission.png)
+
+A trusted file can register a click listener on a button. This example
+uses a mutable binding in the enclosing script and creates a fresh local
+on every click.
+
+```html
+<button id="advance">Advance</button>
+<p id="reading">0</p>
+<script>
+  const reading = document.getElementById('reading');
+  let count = 0;
+  document.getElementById('advance').addEventListener('click', () => {
+    count = count + 1;
+    const label = 'Pulse ' + count;
+    reading.textContent = label;
+  });
+</script>
+```
+
+The [interpreter](../code/photon/engine/javascript.ny) checks the handler
+grammar at registration. On activation it runs the matching listeners
+in order. Each script retains its own bindings. Updating text inside a
+style element can change the cascade and layout. Neither a click nor a
+resize reruns the startup scripts. An error during dispatch stops the
+worker and discards all intermediate changes. Restart the panel to recover.
+
+Only visible text inside enabled buttons with listeners becomes active.
+The worker groups wrapped and styled fragments into one keyboard stop.
+Each click refers to a document generation, layout revision, width and
+group. A second press on the same frame is ignored while its replacement
+is pending. A resize keeps the accepted mutation and redraws at the new
+width. Script-free files and loopback pages cannot register handlers.
+Standalone preview and SVG output show the initial rendering only.
+
 ## Loopback previews
 
 The native Linux shell can follow text links on a trusted
@@ -176,8 +219,9 @@ an address-scoped grant and cancellation on revocation.
    `document.getElementById` and reading or replacing `textContent`.
    Separate statements with semicolons. Numeric results must be integers
    between −2,147,483,647 and 2,147,483,647. Division must be exact.
-   Functions, loops, promises, event handlers and general object access
-   are outside the subset.
+   A [button click listener](#button-events) can use a zero-argument
+   arrow block. General functions, event objects, bubbling, loops,
+   promises and other object access remain outside the subset.
 5. [The CSS pass](../code/photon/engine/css.ny) combines defaults, style
    sheets in the document and inline styles. It supports single tag, class
    and ID selectors, comma lists, source order, inheritance, block, inline
@@ -210,6 +254,8 @@ small subset of those specifications.
 | DOM | 1,024 nodes including detached nodes, 32 attributes per element, 128 KiB cumulative text |
 | JavaScript | 8 inline programs, 8,192 source bytes combined |
 | Each program | 1,024 tokens, 64 statements, 64 DOM operations, 24 expression levels, 8,192 bytes per string |
+| Click listeners | 32 per document, up to 256 active text runs per layout |
+| Each press | 64 statements and 64 DOM operations shared across listeners |
 | CSS | 16,384 bytes, 128 selectors, 131,072 class comparisons |
 | Output | Width 160–2,048 px, height up to 8,192 px, 4,096 paint operations |
 
@@ -229,8 +275,9 @@ The [worker](../code/photon/engine/worker.ny) prepares the document once.
 Each requested width produces one [paint frame](../code/photon/engine/frame.ny).
 The host checks its version, byte lengths, complete record count, colors,
 dimensions, geometry, font limits and text before painting or emitting SVG.
-Drawing operations are limited to text and solid rectangles. Network layouts
-can also include the bounded reference table above. If layout fails at one
+Drawing operations are limited to text and solid rectangles. A network
+layout can include the reference table above. A scripted file panel can
+instead include grouped button indices. If layout fails at one
 width, a resize can retry. If the worker fails or stalls during a request,
 the command fails and reaps the child. Run the command again to start fresh.
 
@@ -238,7 +285,7 @@ the command fails and reaps the child. Run the command again to start fresh.
 | --- | --- |
 | CPU time for the document | 8 seconds |
 | Virtual address space | 384 MiB |
-| Initial request including readiness, or each resize | 5 seconds |
+| Initial request including readiness, each resize or each click | 5 seconds |
 | Total time waiting for active requests | 30 seconds |
 | Frame body | 512 KiB including up to 128 KiB of text |
 | All frame responses including line endings | 16 MiB |
@@ -262,8 +309,12 @@ redirect, refusal before contacting a different port, script suppression,
 cancellation, session privacy and reflow without another request.
 Use `python3 -B tests/loopback_links.py` for real pointer and keyboard
 navigation, folded panels, link reflow, history and cancellation.
-All six Python tests accept `--package DIR` for an extracted portable
+Run `python3 -B tests/event_broker.py` for duplicate and stale input,
+concurrent resizing and failure after a mutation. Run
+`python3 -B tests/event_panels.py` for the mouse, keyboard, disabled
+controls, visible counter, worker identity and restart.
+These Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
 [ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md),
-[ADR 0027](adr/0027-engine-links.md) and
+[ADR 0027](adr/0027-engine-links.md), [ADR 0028](adr/0028-engine-events.md) and
 [the integration gates](roadmap.md#photon-page-engine).

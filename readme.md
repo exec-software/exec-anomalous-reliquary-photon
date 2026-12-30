@@ -25,23 +25,26 @@ choose their own colors.
 Try the [independent engine](docs/engine.md) on a trusted local page.
 Photon parses HTML, builds its own DOM, applies CSS and paints directly
 on the NIL canvas. The optional JavaScript interpreter can read and
-replace DOM text. Scripts start disabled. On Linux the native commands
+replace DOM text and handle [button clicks](docs/engine.md#button-events)
+in a trusted panel. Scripts start disabled. On Linux the native commands
 use a [restricted worker](docs/adr/0024-linux-page-worker.md) for document
 processing. Live websites remain on WebKitGTK.
 
 ```sh
-./photon panel --scripts examples/spectrum.html
+./photon panel --scripts examples/emission.html
 ./photon preview --scripts examples/spectrum.html
 ./photon render --width 420 examples/spectrum.html > spectrum.svg
 ```
 
-The first command opens a temporary Linux workspace. **Ctrl+Alt+O**
+The first command opens a temporary Linux workspace. Change the pulse
+width with the buttons or **Tab** and **Enter**. Resize the panel to
+reflow the updated document without resetting the controls. **Ctrl+Alt+O**
 adds a document with scripts off. **Ctrl+T** opens a regular browser panel
 and **Ctrl+Shift+S** pairs them. **Ctrl+R** restarts the selected local
 renderer from its in-memory copy. A saved session restores that slot as
 a Start page. [How document panels work](docs/engine.md#workspace-panels).
 
-![The spectrum sample rendered by Photon in a temporary Linux workspace](docs/document-panel.png)
+![The pulse-width sample at 70% after three button presses](docs/emission.png)
 
 To see Photon fetch a page from a [local development server](docs/engine.md#loopback-previews),
 run `python3 examples/loopback_demo.py`. **Ctrl+R** requests a new color.
@@ -398,6 +401,7 @@ The full capacity test needs enough memory for 25 mounted WebViews.
 python3 -B tests/document_panels.py
 python3 -B tests/loopback_panels.py
 python3 -B tests/loopback_links.py
+python3 -B tests/event_panels.py
 python3 -B tests/downloads.py
 python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
@@ -430,7 +434,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Linux worker](docs/adr/0024-linux-page-worker.md) ·
 [Document panels](docs/adr/0025-local-document-panels.md) ·
 [Loopback previews](docs/adr/0026-loopback-engine.md) ·
-[Engine links](docs/adr/0027-engine-links.md) · [Contributing](seed.md)
+[Engine links](docs/adr/0027-engine-links.md) · [Button events](docs/adr/0028-engine-events.md) ·
+[Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

@@ -68,13 +68,19 @@ workspace panel shows a recovery message. Live sites use WebKitGTK.
 From an installed package, try the sample with and without inline scripts.
 
 ```sh
+photon panel --scripts /usr/lib/anomalous-photon/emission.html
 photon panel --scripts /usr/lib/anomalous-photon/spectrum.html
 photon preview /usr/lib/anomalous-photon/spectrum.html
 photon preview --scripts /usr/lib/anomalous-photon/spectrum.html
 photon render --width 420 /usr/lib/anomalous-photon/spectrum.html > spectrum.svg
 ```
 
-In a portable directory try `./photon panel --scripts spectrum.html`.
+In a portable directory try `./photon panel --scripts emission.html`.
+Use the pulse-width buttons or press **Tab** and **Enter**. A click
+updates the DOM, the duty cycle and the length of the bar. Resize the
+panel to check that the setting persists. Restart to return to 4 ms.
+Only the initial trusted document gets the script permission.
+
 The new window starts a temporary workspace. **Ctrl+Alt+O** opens another
 trusted file with scripts off. **Ctrl+R** restarts the selected local
 renderer from memory. To refresh the file from disk, open it again.

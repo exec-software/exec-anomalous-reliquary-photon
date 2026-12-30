@@ -1,6 +1,6 @@
 # 0028 · Dispatch clicks inside a scripted local document
 
-Proposed for Linux development on 2026-12-29.
+Accepted for Linux development on 2026-12-29.
 
 ## Problem
 
@@ -44,5 +44,7 @@ both NIL execution routes. Test disabled and detached controls, invalid
 callbacks, stale and repeated messages, reflow and a failure after a
 mutation. On a private display use a mouse and keyboard, check the same
 worker across clicks and resize, restart from a fresh state, and repeat
-with scripting disabled. Run the network and local document regressions
+with scripting disabled. Run `./photon test-engine` for the headless
+checks, then `python3 -B tests/event_panels.py` with the full kit.
+Run the network and local document regressions
 and exercise an extracted package.
