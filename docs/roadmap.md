@@ -20,7 +20,11 @@ workers inside the temporary Linux workspace. [The paired-panel test](../tests/d
 checks that a live page keeps responding through a sibling renderer's
 exit, timeout and restart. Local slots reopen as Start pages.
 
-Before connecting a website to the engine, qualify these boundaries.
+The next experiment is a [host-owned loopback request](adr/0026-loopback-engine.md)
+with a fixed launch URL and a fresh generation per reload. Verify
+redirect policy, cancellation and session privacy against local fixtures.
+
+Before connecting a public website to the engine, qualify these boundaries.
 
 1. Put fetching and origin decisions in the host. Bind requests to a
    document generation, apply policy across redirects and keep profile
