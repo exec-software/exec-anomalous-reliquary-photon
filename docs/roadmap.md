@@ -32,6 +32,10 @@ mouse and keyboard input, reflow, history branching and cancellation.
 The [HTTP client](../code/linux/loopback.rs) runs over a single exchange
 supplied by Linux or an offline fixture.
 
+[Button events](adr/0028-engine-events.md) are the next local test.
+Keep a live script environment through a click and reflow, bind each
+gesture to the checked paint revision, and recheck script-free documents.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
