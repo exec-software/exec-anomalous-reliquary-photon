@@ -68,6 +68,13 @@ shared by sibling callbacks. Exercise the selected output while muted
 in `tests/condition_panels.py`. A frame can show the new beam while a
 button still has its hover tint. Wait for both colors before measuring.
 
+For [element classes](docs/adr/0030-engine-classes.md), compare
+`className` inside the program before painting. Layout can collapse
+whitespace that distinguishes a forced toggle from a list rewrite.
+`tests/class_reference.py` checks both with WebKitGTK. After a control
+hides itself, try the old press again and try its former index on the
+new revision. Neither should invoke the listener.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

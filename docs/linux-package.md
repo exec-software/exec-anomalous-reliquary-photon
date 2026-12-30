@@ -68,6 +68,7 @@ workspace panel shows a recovery message. Live sites use WebKitGTK.
 From an installed package, try the sample with and without inline scripts.
 
 ```sh
+photon panel --scripts /usr/lib/anomalous-photon/prism.html
 photon panel --scripts /usr/lib/anomalous-photon/signal.html
 photon panel --scripts /usr/lib/anomalous-photon/emission.html
 photon panel --scripts /usr/lib/anomalous-photon/spectrum.html
@@ -76,7 +77,13 @@ photon preview --scripts /usr/lib/anomalous-photon/spectrum.html
 photon render --width 420 /usr/lib/anomalous-photon/spectrum.html > spectrum.svg
 ```
 
-In the portable directory run `./photon panel --scripts signal.html`.
+In the portable directory run `./photon panel --scripts prism.html`.
+Choose **Below 550 nm**, then **Above 550 nm**. The first filter
+passes four bands, the second passes three. Press **Tab** to reach
+**Show all** and **Enter** to reset. The button disappears when the
+full spectrum returns.
+
+For the optical switch, run `./photon panel --scripts signal.html`.
 Choose **Mute signal**, **Switch path**, then **Restore signal**. Both
 tracks stay dark until you restore the signal. The recorder then lights
 up. Press **Ctrl+R** to start again on the detector.
