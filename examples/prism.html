@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- Copyright (C) MMVIII - MMXXVI Execute Software. All rights reserved.
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Prism</title>
+  <style>
+    body { background: #121622; color: #f4f6fc; margin: 0; padding: 26px }
+    .kicker { color: #92e6ce; font-size: 14px; font-weight: bold }
+    h1 { font-size: 40px; margin: 0 }
+    .readout { color: #b9c5da; font-size: 17px }
+    .short { color: #96dcff }
+    .long { color: #ffc989 }
+    .space { padding: 4px }
+    .gap { padding: 8px }
+    section { background: #1c2434; padding: 18px; font-size: 16px }
+    .rail { background: #2a3346 }
+    .label { background: #1c2434; font-weight: bold }
+    .unit { font-weight: normal; color: #abb9d3 }
+    .step { padding: 3px }
+    .violet { background: #b794ff; width: 47% }
+    .blue { background: #77a6ff; width: 55% }
+    .cyan { background: #51d6f4; width: 62% }
+    .green { background: #6ae1a9; width: 72% }
+    .yellow { background: #fae278; width: 81% }
+    .orange { background: #ffab67; width: 89% }
+    .red { background: #ff7886; width: 100% }
+    .blocked { background: #364159 }
+    button { color: #101724; font-size: 19px; font-weight: bold }
+    .cool { background: #99d6ff }
+    .warm { background: #ffbf86 }
+    .clear { background: #e3e8f4 }
+    .hidden { display: none }
+    p { font-size: 16px; color: #bdc9de; margin: 0 }
+  </style>
+</head>
+<body>
+  <div class="kicker">PHOTON  /  FIELD NOTES  07</div>
+  <div class="space"></div>
+  <h1>Prism  <span class="readout" id="mode">Full spectrum</span></h1>
+  <div class="gap"></div>
+  <section>
+    <div class="rail"><div id="v" class="violet"><div class="label" style="width:57%"><span class="unit">400 nm</span>   Violet</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="b" class="blue"><div class="label" style="width:64%"><span class="unit">450 nm</span>   Blue</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="c" class="cyan"><div class="label" style="width:68%"><span class="unit">490 nm</span>   Cyan</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="g" class="green"><div class="label" style="width:72%"><span class="unit">530 nm</span>   Green</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="y" class="yellow"><div class="label" style="width:75%"><span class="unit">580 nm</span>   Yellow</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="o" class="orange"><div class="label" style="width:78%"><span class="unit">610 nm</span>   Orange</div></div></div>
+    <div class="step"></div>
+    <div class="rail"><div id="r" class="red"><div class="label" style="width:80%"><span class="unit">680 nm</span>   Red</div></div></div>
+  </section>
+  <div class="gap"></div>
+  <div><button class="cool" id="short"> Below 550 nm </button>   <button class="warm" id="long"> Above 550 nm </button>   <button class="clear hidden" id="clear"> Show all </button></div>
+  <div class="space"></div>
+  <p id="hint">Open with --scripts to filter the seven bands of light.</p>
+  <script>
+    const mode = document.getElementById('mode');
+    const clear = document.getElementById('clear');
+    const violet = document.getElementById('v');
+    const blue = document.getElementById('b');
+    const cyan = document.getElementById('c');
+    const green = document.getElementById('g');
+    const yellow = document.getElementById('y');
+    const orange = document.getElementById('o');
+    const red = document.getElementById('r');
+    document.getElementById('hint').textContent = 'Choose a filter to pass only the wavelengths on one side of 550 nm.';
+
+    document.getElementById('short').addEventListener('click', () => {
+      violet.classList.remove('blocked');
+      blue.classList.remove('blocked');
+      cyan.classList.remove('blocked');
+      green.classList.remove('blocked');
+      yellow.classList.add('blocked');
+      orange.classList.add('blocked');
+      red.classList.add('blocked');
+      clear.classList.remove('hidden');
+      mode.className = 'readout short';
+      mode.textContent = 'Short waves  ·  4 of 7 bands';
+    });
+
+    document.getElementById('long').addEventListener('click', () => {
+      violet.classList.add('blocked');
+      blue.classList.add('blocked');
+      cyan.classList.add('blocked');
+      green.classList.add('blocked');
+      yellow.classList.remove('blocked');
+      orange.classList.remove('blocked');
+      red.classList.remove('blocked');
+      clear.classList.remove('hidden');
+      mode.className = 'readout long';
+      mode.textContent = 'Long waves  ·  3 of 7 bands';
+    });
+
+    clear.addEventListener('click', () => {
+      violet.classList.remove('blocked');
+      blue.classList.remove('blocked');
+      cyan.classList.remove('blocked');
+      green.classList.remove('blocked');
+      yellow.classList.remove('blocked');
+      orange.classList.remove('blocked');
+      red.classList.remove('blocked');
+      clear.classList.toggle('hidden', true);
+      mode.className = 'readout';
+      mode.textContent = 'Full spectrum';
+    });
+  </script>
+</body>
+</html>
