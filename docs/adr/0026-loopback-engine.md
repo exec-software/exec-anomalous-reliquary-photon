@@ -1,6 +1,6 @@
 # 0026 · Fetch a loopback document in the Linux host
 
-Proposed for Linux development on 2026-12-29.
+Accepted for Linux development on 2026-12-29.
 
 ## Problem
 
@@ -28,8 +28,9 @@ the existing restricted renderer. Use its checked paint protocol.
 
 Resize reflows the current document without a request. Reload cancels
 the old generation and starts again from the original URL. Home, panel
-close, ordinary navigation and session replacement cancel pending work.
-Keep saved slots blank and keep profile recovery off in this window.
+close, ordinary navigation and session replacement cancel pending work
+and release the original URL. Stop keeps the URL available for explicit
+Reload. Keep saved slots blank and profile recovery off in this window.
 
 ## Tradeoffs
 
@@ -48,3 +49,8 @@ no request, a cancelled slow load and a fresh replacement. Confirm that
 a saved session contains no target and that a worker still has the prior
 limits. Repeat against an extracted package. Keep the ordinary browser,
 local document panel and worker lifecycle checks in the acceptance run.
+
+Run `./photon test-engine` for the bounded HTTP and broker tests, then
+`python3 -B tests/loopback_panels.py` for the [workspace test](../../tests/loopback_panels.py).
+Pass `--package DIR` for an extracted build. The [color demo](../../examples/loopback_demo.py)
+shows when the host fetched a new document.

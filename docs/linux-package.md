@@ -87,6 +87,23 @@ and press Escape to close. Rendering to SVG requires no display.
 Scripts default to off. The [engine guide](https://github.com/exec-software/exec-anomalous-reliquary-photon/blob/main/docs/engine.md)
 lists the supported HTML, CSS and JavaScript subsets and limits.
 
+## Preview a page from a local server
+
+To try the included color demo, run `python3 loopback_demo.py` from the
+portable directory. With the Debian package installed system-wide, run
+`python3 /usr/lib/anomalous-photon/loopback_demo.py`. The demo starts
+a loopback server on this computer. Press **Ctrl+R** for the next
+color. Resizing the panel keeps the same response. Close the window to
+stop the demo.
+
+To try your own trusted server, use its port and path with
+`./photon loopback 'http://127.0.0.1:8080/index.html'`. Use the literal
+address and a port from 1024 to 65535. This command loads up to 64 KiB
+of UTF-8 HTML, with scripts off. It follows up to four redirects within
+the same origin. It makes no external asset requests. **Reload** contacts
+the original server again. **Home** discards the preview. Saved layouts
+restore a Start page. Use regular browsing for public websites.
+
 ## Open a link in a new panel
 
 In normal browsing, **Ctrl+click** or **middle-click** an HTTP or HTTPS

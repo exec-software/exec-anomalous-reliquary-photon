@@ -42,6 +42,14 @@ permission from a session address. Use `tests/document_panels.py` on the
 native build and its extracted package. Check a live counter alongside
 a stopped renderer to detect event loop stalls.
 
+For [loopback previews](docs/adr/0026-loopback-engine.md), keep the
+original target in the broker. A renderer or UI message cannot choose
+another URL. Keep the wall clock budget across redirects and partial
+reads. A pending fetch must close promptly on Reload or Home. Home also
+releases the original target. Check both with
+`tests/loopback_panels.py`. A listening second port catches a wrong
+connection even when the server never sees a complete HTTP request.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

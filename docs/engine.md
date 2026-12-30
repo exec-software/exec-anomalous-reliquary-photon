@@ -6,11 +6,11 @@ SVG. Both standalone paths run independently of WebView. A third path
 draws that list in a workspace panel. The trusted controls and regular
 websites still use WebKitGTK.
 
-**Use trusted local files only.** The native Linux engine confines document
-processing to a disposable worker. It is experimental and has no site
-isolation or network loader. The VM is an unconfined test reference.
-Scripts are off by default. The script
-interpreter has no host calls for networking, storage, files, clipboard,
+**Use trusted local files and development servers only.** The native
+Linux engine confines document processing to a disposable worker. It
+has no public web loader or site isolation. The VM is an unconfined
+test reference. Scripts are off by default and always off in loopback
+previews. The script interpreter has no host calls for networking, storage, files, clipboard,
 windows, or browser commands. Unsupported programs stop the render.
 
 ## Try it
@@ -67,6 +67,60 @@ draw the visible part on a canvas using solid rectangles and literal
 text. The WebView never loads the local document. If a worker exits or
 a reflow times out, only its panel needs restarting. If the broker itself
 exits, web panels keep working and local documents need a new window.
+
+## Loopback previews
+
+The native Linux shell can fetch one top-level document from a trusted
+server on this computer. Start the [color demo](../examples/loopback_demo.py)
+from a checkout with the browser dependencies installed.
+
+```sh
+python3 examples/loopback_demo.py
+```
+
+![The local server returned Lagoon on the second request](loopback.png)
+
+The demo starts an in-memory server on an available loopback port,
+opens Photon and stops when you close the window. Each **Ctrl+R** visits
+the original URL again, follows a redirect and gets a new color. Resize
+the panel and the response number stays the same. The demo requires
+Python 3. The native loader runs independently of Python.
+
+To try a server you already run, substitute its port and path here.
+
+```sh
+./photon loopback 'http://127.0.0.1:8080/index.html'
+```
+
+The command starts a temporary window. The panel shows its origin.
+Home, navigation to a web page, closing the panel and replacing the
+session cancel the request and discard permission to fetch the original
+URL. Stop cancels the current attempt and leaves Reload available.
+A saved layout restores a Start page. Opening an address normally still
+uses WebKitGTK. Avoid putting private data in a command-line URL because
+your shell may record it.
+
+### What the host accepts
+
+- An ASCII HTTP URL up to 2,048 bytes with a literal `127.0.0.1` address
+  and a port between 1024 and 65535. Use a simple path and optional
+  query. Hostnames, credentials, fragments and ambiguous paths are
+  rejected. There is no DNS lookup, proxy, cookie jar or profile access.
+- The [host client](../code/linux/loopback.rs) checks each destination
+  before connecting. It permits four redirects on the same origin and
+  rejects loops, scheme-relative locations and changes of port. The five
+  second deadline covers all hops and the complete response.
+- HTTP/1.0 or 1.1 with status 200 and uncompressed `text/html`. The body
+  must be UTF-8, with no embedded NUL and at most 65,536 bytes. The
+  charset may be omitted or UTF-8. Content length, close-delimited bodies
+  and plain HTTP/1.1 chunks work. Extensions, trailers and conflicting
+  framing fail. The header block and chunk overhead are each limited
+  to 16 KiB, with at most 64 headers and 4 KiB per line.
+- The [broker](../code/linux/panels.rs) keeps the full URL. A fetch
+  command carries only the generation and width. The broker accepts a
+  complete body before starting its restricted renderer. The renderer
+  receives HTML bytes with scripts off and no URL, connection or browser
+  commands. There are no subresource requests.
 
 ## Follow a document
 
@@ -162,7 +216,7 @@ the command fails and reaps the child. Run the command again to start fresh.
 Idle time between resizes does not consume the request time budget.
 These limits cover the worker and its responses. The Linux host still
 owns file input, fonts, display access and final painting. They share the
-same kernel. No remote pages or profile data enter this prototype.
+same kernel. Only the broker connects to the chosen loopback server.
 
 ## Verify
 
@@ -173,7 +227,10 @@ installed. Run `python3 -B tests/engine_worker.py` to check the actual
 worker limits, forced exit, stalled reflow, cleanup and a fresh preview.
 Use `python3 -B tests/document_panels.py` for the native workspace,
 script permission, resize and recovery next to a live loopback page.
-All four Python tests accept `--package DIR` for an extracted portable
+Run `python3 -B tests/loopback_panels.py` to verify a same-origin
+redirect, refusal before contacting a different port, script suppression,
+cancellation, session privacy and reflow without another request.
+All five Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
-[ADR 0025](adr/0025-local-document-panels.md) and
+[ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md) and
 [the integration gates](roadmap.md#photon-page-engine).
