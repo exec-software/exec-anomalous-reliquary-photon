@@ -5,6 +5,7 @@
 //! one supervised worker thread, one requested width and at most one reply.
 //! No poll, close or resize waits for a renderer to finish.
 
+use super::navigation::{Bindings, Navigation};
 use super::{getppid, invalid, loopback, reserve_stdio, Renderer};
 use std::collections::VecDeque;
 use std::ffi::OsStr;
@@ -71,7 +72,7 @@ pub fn enter(args: &[&OsStr], network: bool) -> io::Result<()> {
 
 enum Input {
     Local(Vec<u8>, bool),
-    Loopback(Arc<[u8]>),
+    Loopback(String),
 }
 
 enum Failure {
@@ -97,31 +98,39 @@ impl Input {
         if cancelled.load(Ordering::Acquire) {
             return Ok(());
         }
-        let (mut bytes, scripts) = match self {
-            Self::Local(bytes, scripts) => (bytes, scripts),
-            Self::Loopback(url) => {
-                let body = loopback::fetch(&url, cancelled).map_err(|err| match err.kind() {
-                    io::ErrorKind::PermissionDenied => Failure::Redirect,
-                    io::ErrorKind::TimedOut => Failure::Timeout,
-                    _ => Failure::Fetch,
-                })?;
-                (body, false)
-            }
-        };
+        let (mut bytes, scripts, base) =
+            match self {
+                Self::Local(bytes, scripts) => (bytes, scripts, None),
+                Self::Loopback(url) => {
+                    let (body, effective) = loopback::fetch_page(url.as_bytes(), cancelled)
+                        .map_err(|err| match err.kind() {
+                            io::ErrorKind::PermissionDenied => Failure::Redirect,
+                            io::ErrorKind::TimedOut => Failure::Timeout,
+                            _ => Failure::Fetch,
+                        })?;
+                    (body, false, Some(effective))
+                }
+            };
         if cancelled.load(Ordering::Acquire) {
             return Ok(());
         }
         // A worker receives source bytes only after acknowledging confinement.
         // The last newline is a delimiter outside the declared source length.
         bytes.push(b'\n');
-        render(slot, if scripts { "1" } else { "0" }, &bytes).map_err(|_| Failure::Renderer)
+        render(
+            slot,
+            if scripts { "1" } else { "0" },
+            &bytes,
+            base.as_deref(),
+        )
+        .map_err(|_| Failure::Renderer)
     }
 }
 
 enum State {
     Pending,
     Idle,
-    Ready(Vec<u8>),
+    Ready(Vec<u8>, Bindings),
     Failed(Failure),
     Closed,
 }
@@ -139,7 +148,7 @@ struct Panel {
     cancelled: Arc<AtomicBool>,
 }
 
-fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8]) -> io::Result<()> {
+fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8], base: Option<&str>) -> io::Result<()> {
     let mut start = Instant::now();
     let mut renderer = Renderer::new(source.len() - 1, scripts)?;
     {
@@ -171,16 +180,21 @@ fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8]) -> io::Result<()> {
                 }
             }
         };
-        let line = renderer.frame(format!("{width}\n").as_bytes(), start)?;
-        if !line.starts_with(b"P1|") && line != b"L1\n" {
+        let mode = if base.is_some() { "links " } else { "" };
+        let line = renderer.frame(format!("{mode}{width}\n").as_bytes(), start)?;
+        let (bindings, line) = if let Some(url) = base {
+            Bindings::decode(url, line)?
+        } else if line.starts_with(b"P1|") || line == b"L1\n" {
+            (Bindings::default(), line)
+        } else {
             return Err(invalid());
-        }
+        };
         let mut current = slot.lock().unwrap();
         if matches!(current.state, State::Closed) {
             return Ok(());
         }
         if current.width == width {
-            current.state = State::Ready(line);
+            current.state = State::Ready(line, bindings);
         }
         start = Instant::now();
     }
@@ -248,6 +262,7 @@ impl Panel {
 
 #[derive(Default)]
 struct Workspace {
+    navigation: Option<Navigation>,
     panels: VecDeque<Panel>,
     retiring: Vec<JoinHandle<()>>,
 }
@@ -273,6 +288,9 @@ impl Workspace {
     }
 
     fn remove(&mut self, panel: Panel) {
+        if let Some(nav) = &mut self.navigation {
+            nav.clear(panel.id);
+        }
         if let Some(task) = panel.close() {
             self.retiring.push(task);
         }
@@ -286,7 +304,7 @@ impl Workspace {
             let (width, state) = {
                 let mut slot = panel.slot.lock().unwrap();
                 let outcome = match slot.state {
-                    State::Ready(_) | State::Failed(_) => {
+                    State::Ready(..) | State::Failed(_) => {
                         std::mem::replace(&mut slot.state, State::Idle)
                     }
                     _ => State::Idle,
@@ -295,7 +313,10 @@ impl Workspace {
             };
             let id = panel.id;
             match state {
-                State::Ready(frame) => {
+                State::Ready(frame, bindings) => {
+                    if let Some(nav) = &mut self.navigation {
+                        nav.publish(id, width, bindings);
+                    }
                     self.panels.push_back(panel);
                     write!(out, "{id} {width} ")?;
                     return out.write_all(&frame);
@@ -332,7 +353,7 @@ fn number(value: &str, min: u64, max: u64) -> io::Result<u64> {
 }
 
 fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Result<()> {
-    let mut target: Option<Arc<[u8]>> = if network {
+    let navigation = if network {
         let mut count = [0u8; 2];
         input.read_exact(&mut count)?;
         let size = u16::from_be_bytes(count) as usize;
@@ -341,12 +362,15 @@ fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Re
         }
         let mut url = vec![0; size];
         input.read_exact(&mut url)?;
-        loopback::validate(&url)?;
-        Some(url.into())
+        Some(Navigation::new(url)?)
     } else {
         None
     };
-    let mut workspace = Workspace::default();
+    let mut workspace = Workspace {
+        navigation,
+        panels: VecDeque::new(),
+        retiring: Vec::new(),
+    };
     let mut header = String::new();
     loop {
         workspace.retiring.retain(|task| !task.is_finished());
@@ -367,19 +391,32 @@ fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Re
                 input.read_exact(&mut source)?;
                 workspace.start(id, width, Input::Local(source, *scripts == "1"))?;
             }
-            // There is only one network preview per launch. A permanent
-            // dismissal drops the original URL while file panels keep working.
-            ["forget"] => target = None,
+            // Only the launch origin gets a navigation session. Dismissal
+            // permanently releases its addresses while file panels stay live.
+            ["forget"] => workspace.navigation = None,
+            ["travel", id, width, action] => {
+                let id = number(id, 1, i64::MAX as u64)?;
+                let width = number(width, 0, 2048)? as u16;
+                let nav = workspace.navigation.as_mut().ok_or_else(invalid)?;
+                writeln!(out, "{}", nav.travel(id, width, action))?;
+            }
             ["fetch", id, width] => {
                 let id = number(id, 1, i64::MAX as u64)?;
                 let width = number(width, 160, 2048)? as u16;
-                let url = target.as_ref().ok_or_else(invalid)?;
-                workspace.start(id, width, Input::Loopback(url.clone()))?;
+                let url = workspace
+                    .navigation
+                    .as_mut()
+                    .ok_or_else(invalid)?
+                    .begin(id)?;
+                workspace.start(id, width, Input::Loopback(url))?;
             }
             ["size", id, width] => {
                 let id = number(id, 1, i64::MAX as u64)?;
                 let width = number(width, 160, 2048)? as u16;
                 if let Some(panel) = workspace.panels.iter().find(|p| p.id == id) {
+                    if let Some(nav) = &mut workspace.navigation {
+                        nav.clear(id);
+                    }
                     panel.resize(width);
                 }
             }
@@ -475,10 +512,10 @@ mod tests {
     fn stale_frames_and_closed_generations_disappear_immediately() {
         let first = Panel::new(1, 800);
         let second = Panel::new(2, 400);
-        first.slot.lock().unwrap().state = State::Ready(b"old\n".to_vec());
+        first.slot.lock().unwrap().state = State::Ready(b"old\n".to_vec(), Bindings::default());
         first.resize(600);
         first.resize(480);
-        second.slot.lock().unwrap().state = State::Ready(b"L1\n".to_vec());
+        second.slot.lock().unwrap().state = State::Ready(b"L1\n".to_vec(), Bindings::default());
         let mut workspace = Workspace::default();
         workspace.panels.extend([first, second]);
         let mut reply = Vec::new();

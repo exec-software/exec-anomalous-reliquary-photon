@@ -43,10 +43,13 @@ native build and its extracted package. Check a live counter alongside
 a stopped renderer to detect event loop stalls.
 
 For [loopback previews](docs/adr/0026-loopback-engine.md), keep the
-original target in the broker. A renderer or UI message cannot choose
-another URL. Keep the wall clock budget across redirects and partial
+history in the broker. Only a user gesture can select a checked link.
+Resolve against the final response URL and replay the requested one on
+Reload or history traversal. A folded panel has no viewport and never
+requests its new generation until revealed. Test Back while folded in
+`tests/loopback_links.py`. Keep the wall clock budget across redirects and partial
 reads. A pending fetch must close promptly on Reload or Home. Home also
-releases the original target. Check both with
+releases all entries. Check both with
 `tests/loopback_panels.py`. A listening second port catches a wrong
 connection even when the server never sees a complete HTTP request.
 

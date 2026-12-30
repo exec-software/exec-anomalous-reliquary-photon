@@ -45,7 +45,8 @@ a Start page. [How document panels work](docs/engine.md#workspace-panels).
 
 To see Photon fetch a page from a [local development server](docs/engine.md#loopback-previews),
 run `python3 examples/loopback_demo.py`. **Ctrl+R** requests a new color.
-Resizing keeps the current one. The dedicated `./photon loopback URL`
+Select **Iris**, then try **Back** and **Forward**. Resize the panel to
+redraw without a request. The dedicated `./photon loopback URL`
 command accepts only trusted HTTP pages on `127.0.0.1` with an explicit
 port. Scripts stay off in these previews.
 
@@ -396,6 +397,7 @@ The full capacity test needs enough memory for 25 mounted WebViews.
 ```sh
 python3 -B tests/document_panels.py
 python3 -B tests/loopback_panels.py
+python3 -B tests/loopback_links.py
 python3 -B tests/downloads.py
 python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
@@ -427,7 +429,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [New-panel links](docs/adr/0021-panel-links.md) · [Page engine](docs/adr/0022-page-engine.md) ·
 [Linux worker](docs/adr/0024-linux-page-worker.md) ·
 [Document panels](docs/adr/0025-local-document-panels.md) ·
-[Loopback previews](docs/adr/0026-loopback-engine.md) · [Contributing](seed.md)
+[Loopback previews](docs/adr/0026-loopback-engine.md) ·
+[Engine links](docs/adr/0027-engine-links.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

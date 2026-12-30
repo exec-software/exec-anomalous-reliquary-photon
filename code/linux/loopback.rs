@@ -13,6 +13,9 @@ const PREFIX: &str = "http://127.0.0.1:";
 const MAX_URL: usize = 2048;
 const MAX_HTML: usize = 65_536;
 const MAX_HEAD: usize = 16_384;
+// Headers and chunk framing have separate budgets. One extra byte lets
+// the decoder detect excess content when the connection delimits a body.
+const MAX_WIRE: u64 = (2 * MAX_HEAD + MAX_HTML + 1) as u64;
 const MAX_REDIRECTS: usize = 4;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const SLICE: Duration = Duration::from_millis(100);
@@ -124,6 +127,21 @@ impl Origin {
 
 pub fn validate(url: &[u8]) -> io::Result<String> {
     Ok(Origin::parse(url)?.0.name)
+}
+
+// Only network documents get active links. Fragment scrolling is not
+// implemented, and a fragment alone must never trigger another GET.
+pub fn link(base: &str, reference: &str) -> io::Result<String> {
+    if reference.len() > MAX_URL || reference.bytes().any(|b| b.is_ascii_control()) {
+        return Err(invalid());
+    }
+    let reference = reference.split('#').next().unwrap();
+    if reference.is_empty() {
+        return Err(invalid());
+    }
+    let (origin, path) = Origin::parse(base.as_bytes())?;
+    let target = origin.resolve(&path, reference)?;
+    Ok(format!("{}{target}", origin.name))
 }
 
 struct Budget<'a> {
@@ -320,11 +338,32 @@ fn response(input: &mut impl BufRead) -> io::Result<Response> {
     Ok(Response::Html(body))
 }
 
-pub fn fetch(url: &[u8], cancelled: &AtomicBool) -> io::Result<Vec<u8>> {
-    let budget = Budget {
-        until: Instant::now() + TIMEOUT,
-        cancelled,
-    };
+// A host gets one approved numeric endpoint and one request. Return the
+// response stream directly so the common decoder can bound reads before
+// allocation. No transport can choose a redirect on behalf of the broker.
+fn tcp_exchange<'a>(
+    address: SocketAddr,
+    mut bytes: &[u8],
+    budget: &'a Budget<'a>,
+) -> io::Result<BufReader<Connection<'a>>> {
+    let mut socket = TcpStream::connect_timeout(&address, budget.slice()?)?;
+    while !bytes.is_empty() {
+        socket.set_write_timeout(Some(budget.slice()?))?;
+        match socket.write(bytes) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(BufReader::new(Connection { socket, budget }))
+}
+
+fn fetch_with<'a, R: BufRead>(
+    url: &[u8],
+    budget: &'a Budget<'a>,
+    mut exchange: impl FnMut(SocketAddr, &[u8], &'a Budget<'a>) -> io::Result<R>,
+) -> io::Result<(Vec<u8>, String)> {
     let (origin, mut target) = Origin::parse(url)?;
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, origin.port));
     let mut visited = Vec::new();
@@ -335,33 +374,33 @@ pub fn fetch(url: &[u8], cancelled: &AtomicBool) -> io::Result<Vec<u8>> {
         let request = format!(
             "GET {target} HTTP/1.1\r\nHost: {address}\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
         );
-        visited.push(target);
-        let mut socket = TcpStream::connect_timeout(&address, budget.slice()?)?;
-        let mut bytes = request.as_bytes();
-        while !bytes.is_empty() {
-            socket.set_write_timeout(Some(budget.slice()?))?;
-            match socket.write(bytes) {
-                Ok(0) => return Err(ErrorKind::WriteZero.into()),
-                Ok(n) => bytes = &bytes[n..],
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                    continue
-                }
-                Err(e) => return Err(e),
-            }
-        }
-        let mut input = BufReader::new(Connection {
-            socket,
-            budget: &budget,
-        });
+        budget.slice()?;
+        let mut input = exchange(address, request.as_bytes(), budget)?.take(MAX_WIRE);
+        budget.slice()?;
         let result = response(&mut input)?;
         budget.slice()?;
         match result {
-            Response::Html(body) => return Ok(body),
+            Response::Html(body) => return Ok((body, format!("{}{target}", origin.name))),
             Response::Redirect(location) => {
-                target = origin.resolve(visited.last().unwrap(), &location)?;
+                let next = origin.resolve(&target, &location)?;
+                visited.push(target);
+                target = next;
             }
         }
     }
+}
+
+pub fn fetch_page(url: &[u8], cancelled: &AtomicBool) -> io::Result<(Vec<u8>, String)> {
+    let budget = Budget {
+        until: Instant::now() + TIMEOUT,
+        cancelled,
+    };
+    fetch_with(url, &budget, tcp_exchange)
+}
+
+#[cfg(test)]
+pub fn fetch(url: &[u8], cancelled: &AtomicBool) -> io::Result<Vec<u8>> {
+    Ok(fetch_page(url, cancelled)?.0)
 }
 
 #[cfg(test)]
@@ -426,6 +465,146 @@ mod tests {
     }
 
     const HTML: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n";
+
+    #[test]
+    fn links_use_the_effective_document_directory_and_drop_fragments() {
+        let base = "http://127.0.0.1:1234/dir/index?q=1";
+        for (reference, target) in [
+            ("page#position", "/dir/page"),
+            ("../other?q=%23#section", "/other?q=%23"),
+            ("?x=1#two", "/dir/index?x=1"),
+            ("/dir/a/./b/../", "/dir/a/"),
+            ("http://127.0.0.1:1234#top", "/"),
+        ] {
+            assert_eq!(
+                link(base, reference).unwrap(),
+                format!("{PREFIX}1234{target}")
+            );
+        }
+        for bad in [
+            "",
+            "#",
+            "#section",
+            "//127.0.0.1:1234/other",
+            "http://127.0.0.1:12345/a",
+            "http://example.invalid/",
+            "javascript:void(0)",
+            "/a%2fb",
+            "/b#\r\n",
+            "two words",
+        ] {
+            assert!(link(base, bad).is_err(), "{bad:?}");
+        }
+        assert!(link(base, &format!("/a#{}", "x".repeat(MAX_URL))).is_err());
+        assert!(link("http://example.invalid/", "/").is_err());
+    }
+
+    const START: &[u8] = b"http://127.0.0.1:1234/initial";
+
+    fn test_budget(cancelled: &AtomicBool) -> Budget<'_> {
+        Budget {
+            until: Instant::now() + TIMEOUT,
+            cancelled,
+        }
+    }
+
+    #[test]
+    fn scripted_exchange_receives_only_checked_hops_and_one_budget() {
+        let cancelled = AtomicBool::new(false);
+        let budget = test_budget(&cancelled);
+        let mut script = [
+            (
+                "/initial",
+                "HTTP/1.1 302 Found\r\nLocation: /docs/one/page\r\n\r\n",
+            ),
+            (
+                "/docs/one/page",
+                "HTTP/1.1 307 Go\r\nLocation: ../two?x=2\r\n\r\n",
+            ),
+            (
+                "/docs/two?x=2",
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 2\r\n\r\nok",
+            ),
+        ]
+        .into_iter();
+        let (body, effective) = fetch_with(START, &budget, |endpoint, request, shared| {
+            assert!(std::ptr::eq(shared, &budget));
+            assert_eq!(endpoint, SocketAddr::from((Ipv4Addr::LOCALHOST, 1234)));
+            let (target, reply) = script.next().expect("unexpected exchange");
+            let expected = format!(
+                "GET {target} HTTP/1.1\r\nHost: 127.0.0.1:1234\r\nAccept: text/html\r\nConnection: close\r\n\r\n"
+            );
+            assert_eq!(request, expected.as_bytes());
+            Ok(reply.as_bytes())
+        }).unwrap();
+        assert!(script.next().is_none());
+        assert_eq!(body, b"ok");
+        assert_eq!(effective, "http://127.0.0.1:1234/docs/two?x=2");
+        assert_eq!(
+            link(&effective, "next").unwrap(),
+            "http://127.0.0.1:1234/docs/next"
+        );
+    }
+
+    #[test]
+    fn scripted_rejections_stop_before_another_exchange() {
+        let cancelled = AtomicBool::new(false);
+        let budget = test_budget(&cancelled);
+        for (reply, reason) in [
+            (
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:5678/path\r\n\r\n",
+                ErrorKind::PermissionDenied,
+            ),
+            (
+                "HTTP/1.1 302 Found\r\nLocation: ./initial\r\n\r\n",
+                ErrorKind::InvalidData,
+            ),
+            (
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 65537\r\n\r\n",
+                ErrorKind::InvalidData,
+            ),
+        ] {
+            let mut calls = 0;
+            let result = fetch_with(START, &budget, |_, _, _| {
+                calls += 1;
+                Ok(reply.as_bytes())
+            });
+            assert_eq!(result.unwrap_err().kind(), reason);
+            assert_eq!(calls, 1);
+        }
+        let mut calls = 0;
+        let result = fetch_with(START, &budget, |_, _, _| {
+            calls += 1;
+            let reply = format!("HTTP/1.1 302 Found\r\nLocation: /{calls}\r\n\r\n");
+            Ok(io::Cursor::new(reply.into_bytes()))
+        });
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidData);
+        assert_eq!(calls, MAX_REDIRECTS + 1);
+    }
+
+    #[test]
+    fn scripted_cancellation_and_expiry_prevent_dispatch_and_delivery() {
+        let cancelled = AtomicBool::new(false);
+        let mut budget = test_budget(&cancelled);
+        budget.until = Instant::now();
+        let never = |_: SocketAddr, _: &[u8], _: &Budget<'_>| -> io::Result<&[u8]> {
+            panic!("expired or cancelled request reached the transport")
+        };
+        assert_eq!(
+            fetch_with(START, &budget, never).unwrap_err().kind(),
+            ErrorKind::TimedOut
+        );
+        let budget = test_budget(&cancelled);
+        let result = fetch_with(START, &budget, |_, _, shared| {
+            shared.cancelled.store(true, Ordering::Release);
+            Ok(&b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nlate"[..])
+        });
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::ConnectionAborted);
+        assert_eq!(
+            fetch_with(START, &budget, never).unwrap_err().kind(),
+            ErrorKind::ConnectionAborted
+        );
+    }
 
     fn page(bytes: &[u8]) -> io::Result<Vec<u8>> {
         let mut reader = bytes;
@@ -598,10 +777,9 @@ mod tests {
             )
             .unwrap();
         });
-        assert_eq!(
-            fetch(url.as_bytes(), &AtomicBool::new(false)).unwrap(),
-            b"done"
-        );
+        let (body, effective) = fetch_page(url.as_bytes(), &AtomicBool::new(false)).unwrap();
+        assert_eq!(body, b"done");
+        assert_eq!(effective, format!("{}/4", url.strip_suffix("/0").unwrap()));
         server.join().unwrap();
     }
 

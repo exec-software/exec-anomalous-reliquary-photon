@@ -9,6 +9,7 @@ import nil.std.text
 import photon.engine.page
 import photon.engine.layout
 import photon.engine.frame
+import photon.engine.links
 
 # The broker appends one LF after the exact source bytes. Restore only the
 # LFs inside that byte count, including a trailing LF in the original file.
@@ -53,7 +54,9 @@ pub fn run_worker(length: i32, scripts: bool) -> i32
   while true
     let request = read_line_option()
     if request.is_none() then break end if
-    let pixels = request.unwrap()
+    let line = request.unwrap()
+    let links = not scripts and starts_with(line, "links ")
+    let pixels = if links then line.substr(6, line.len() - 6) else line end if
     if pixels.len() < 3 or pixels.len() > 4 then return worker_failure() end if
     let width = Convert.try_to_i64(pixels).unwrap_or(-1)
     if width < 160 or width > 2048 or Convert.i64_to_text(width) != pixels then return worker_failure() end if
@@ -63,7 +66,11 @@ pub fn run_worker(length: i32, scripts: bool) -> i32
     else
       let frame = encode_frame(page.unwrap())
       if frame.is_error() then return worker_failure() end if
-      writeln(frame.unwrap())
+      if links then
+        writeln(linked_frame(doc.tree, page.unwrap(), frame.unwrap()))
+      else
+        writeln(frame.unwrap())
+      end if
     end if
     flush()
   end while

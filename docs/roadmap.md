@@ -26,12 +26,18 @@ test](../tests/loopback_panels.py) checks redirects, cancellation, saved
 sessions and resize. The [demo](engine.md#loopback-previews) makes each
 new response visible. This route always leaves scripts off.
 
+[Native links and history](adr/0027-engine-links.md) use the same
+origin after redirects. [Live checks](../tests/loopback_links.py) cover
+mouse and keyboard input, reflow, history branching and cancellation.
+The [HTTP client](../code/linux/loopback.rs) runs over a single exchange
+supplied by Linux or an offline fixture.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
-1. Define URL resolution and user-initiated link navigation inside the
-   engine. Keep each action tied to the active document and its origin.
-   Qualify cancellation and history against loopback fixtures before
-   adding DNS, verified HTTPS or any public network access.
+1. Bind one guest request to an address grant when Anomalous exposes an
+   application-facing stream or HTTP service. Test cancellation on
+   revocation, redirects requiring fresh approval and teardown on the
+   target. Keep DNS, verified HTTPS and public access separate.
 2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
    scopes and events, text shaping, hit testing and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.

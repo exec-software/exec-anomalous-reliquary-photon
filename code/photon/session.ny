@@ -497,11 +497,13 @@ pub fn address_of(tab: page) -> text
 end fn
 
 pub fn has_back(tab: page) -> bool
+  if tab.local_doc.is_some() then return tab.local_doc.unwrap().back end if
   if tab.confirm then return can_back(tab.log) end if
   return tab.home == 1 or (tab.home == 0 and address_of(tab) != "")
 end fn
 
 pub fn has_forward(tab: page) -> bool
+  if tab.local_doc.is_some() then return tab.local_doc.unwrap().forward end if
   if tab.confirm then return can_forward(tab.log) end if
   if tab.home != 0 then return tab.home == -1 end if
   if not tab.engine then return false end if
@@ -704,9 +706,20 @@ fn attach_document(desk: session, tab: page, source: text, scripts: bool, origin
     desk.note = "No document IDs remain. Open a new window."
     return
   end if
-  if tab.local_doc.is_some() then stop_document(tab.local_doc.unwrap()) end if
+  # A rolled-up panel receives no size request. Reveal it on a network
+  # visit so the broker sees the new serial before the next history action.
+  if origin != "" and tab.local_doc.is_some() then
+    let picked = apply_layout(desk.layout, "pick " + Convert.i32_to_text(tab.id))
+  end if
   desk.document_serial = desk.document_serial + 1
-  tab.local_doc = Option.Some(new_document(source, scripts, desk.document_serial, origin))
+  let next = new_document(source, scripts, desk.document_serial, origin)
+  if tab.local_doc.is_some() then
+    let prior = tab.local_doc.unwrap()
+    next.back = prior.back
+    next.forward = prior.forward
+    stop_document(prior)
+  end if
+  tab.local_doc = Option.Some(next)
   tab.warning = ""
   tab.busy = true
   desk.focus = false
@@ -938,7 +951,10 @@ pub fn dispatch(desk: session, command: text) -> text
       stop_document(doc)
       tab.busy = false
       return ""
-    else if command == "back" or command == "forward" then
+    else if command == "back" or command == "forward" or starts_with(command, "activate ") then
+      if desk.local_files and desk.document_serial < 9223372036854775807 and travel_document(doc, command) then
+        attach_document(desk, tab, "", false, doc.origin)
+      end if
       return ""
     end if
   end if

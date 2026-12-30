@@ -1,6 +1,6 @@
 # Copyright (C) MMVIII - MMXXVI Execute Software.  All rights reserved.
 # SPDX-License-Identifier: MIT
-"""Launch a temporary loopback preview. Only two in-memory routes are served."""
+"""Launch a temporary loopback preview. All swatches are served from memory."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -10,8 +10,16 @@ import threading
 COLORS = (("Apricot", "ffae75"), ("Lagoon", "65dfd4"), ("Iris", "b9a5ff"), ("Rose", "ff94ad"))
 
 
-def document(number):
-    name, code = COLORS[(number - 1) % len(COLORS)]
+SWATCHES = {f"/swatch?color={name.lower()}": (name, code) for name, code in COLORS}
+
+
+def document(number, selection):
+    name, code = selection or COLORS[(number - 1) % len(COLORS)]
+    choices = "  ·  ".join(
+        f'<a href="?color={label.lower()}" style="color:#{hexcode}">{label}</a>'
+        for label, hexcode in COLORS)
+    hint = ("Use Back and Forward to revisit a swatch. Reload requests this color again."
+            if selection else "Choose a swatch or press Ctrl+R for the next color from the server.")
     red, green, blue = bytes.fromhex(code)
     bands = "".join(
         f'<div style="background:#{code};width:{width}%;padding:4px"></div><div class="space"></div>'
@@ -26,10 +34,11 @@ def document(number):
   .card {{ padding:24px; background:#{code}; color:#161924 }}
   .value {{ font-size:18px; font-weight:bold }}
   h1 {{ font-size:40px; margin:0 }}
+  a {{ font-size:20px; font-weight:bold }}
   p {{ font-size:18px; color:#c7cdd9; margin:0 }}
 </style></head>
 <body>
-  <div class="label">PHOTON  /  FIELD NOTES  03</div>
+  <div class="label">PHOTON  /  FIELD NOTES  04</div>
   <div class="gap"></div>
   <h1>Color in transit</h1>
   <div class="gap"></div>
@@ -42,8 +51,9 @@ def document(number):
   <div class="space"></div>
   {bands}
   <div class="gap"></div>
-  <p>Press Ctrl+R for the next color from the local server.
-  Resize the panel to redraw this one without sending another request.</p>
+  <p>{choices}</p>
+  <div class="space"></div>
+  <p>{hint}</p>
 </body></html>""".encode()
 
 
@@ -55,9 +65,9 @@ class Sample(BaseHTTPRequestHandler):
             self.send_response(302)
             self.send_header("Location", "/swatch")
             body = b""
-        elif self.path == "/swatch":
+        elif self.path == "/swatch" or self.path in SWATCHES:
             self.server.count += 1
-            body = document(self.server.count)
+            body = document(self.server.count, SWATCHES.get(self.path))
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
         else:

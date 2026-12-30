@@ -159,3 +159,41 @@ pub fn decode_frame(payload: text, width: i32) -> Result<display_list, text>
   if reader.pos != reader.bytes.len() then return Result.Error("Unexpected bytes after frame.") end if
   return Result.Ok(page)
 end fn
+
+# Only network panels accept the broker's operation table. Reuse owner on
+# the decoded side for a focus group, never a renderer DOM handle.
+pub fn decode_linked_frame(payload: text, width: i32) -> Result<display_list, text>
+  if not starts_with(payload, "D1|") then return decode_frame(payload, width) end if
+  if payload.len() > max_frame_bytes then return Result.Error("Link table exceeds frame budget.") end if
+  let reader = frame_reader { source: payload, bytes: to_bytes(payload), pos: 3 }
+  let count = number_field(reader, 256)
+  if count < 1 then return Result.Error("Invalid link count.") end if
+  let ops: array<i32> = []
+  let groups: array<i32> = []
+  let mut previous = -1
+  let mut group = -1
+  while ops.len() < count
+    let op = number_field(reader, max_operations - 1)
+    let first = number_field(reader, op)
+    if op <= previous or first < 0 or (first != op and (first != group or previous + 1 != op)) then
+      return Result.Error("Invalid link order.")
+    end if
+    ops.push(op)
+    groups.push(first)
+    previous = op
+    group = first
+  end while
+  let decoded = decode_frame(payload.substr(reader.pos, payload.len() - reader.pos), width)
+  if decoded.is_error() then return decoded end if
+  let page = decoded.unwrap()
+  let mut index = 0
+  while index < count
+    let op = ops[index]
+    if op >= page.items.len() or page.items[op].kind != "text" then
+      return Result.Error("A link must identify painted text.")
+    end if
+    page.items[op].owner = groups[index]
+    index = index + 1
+  end while
+  return decoded
+end fn
