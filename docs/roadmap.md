@@ -49,6 +49,12 @@ hides and restores a button while preserving its listener. The
 [WebKitGTK comparison](../tests/class_reference.py) checks class order,
 raw spacing and return values on local fixtures.
 
+[Click propagation](adr/0031-engine-propagation.md) lets a parent
+handle multiple buttons. [Relay](engine.md#click-propagation) shows
+the path for a mouse or keyboard activation. Compare [ordered traces
+with WebKitGTK](../tests/propagation_reference.py) and test [the live
+controls](../tests/relay_panels.py) after a resize and restart.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
@@ -56,7 +62,7 @@ Before connecting a public website to the engine, qualify these boundaries.
    revocation, redirects requiring fresh approval and teardown on the
    target. Keep DNS, verified HTTPS and public access separate.
 2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
-   functions, event propagation, text shaping and accessibility. Track
+   functions, more event types, text shaping and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.
 3. Exercise Dimension’s [proposed guest page surface](https://github.com/exec-software/exec-anomalous-dimension/blob/69f9f1b515da1268f9c61de4eddffa356ae22d78/docs/roadmap.md#guest-page-surface)
    when the app kit publishes it. The proposal covers checked drawing,

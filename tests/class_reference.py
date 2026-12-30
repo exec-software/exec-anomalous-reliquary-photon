@@ -78,6 +78,16 @@ def cases():
 
 def webkit():
     # This child builds its own fixtures. It accepts no URLs or scripts.
+    fixture = list(cases())
+    markup = ''.join(item.markup(i) for i, item in enumerate(fixture))
+    programs = ['const results=[];']
+    for i, item in enumerate(fixture):
+        programs.append('{' + item.script(i) + f'results.push([value{i},item{i}.className]);' + '}')
+    programs.append('JSON.stringify(results)')
+    evaluate_webkit(markup, '\n'.join(programs))
+
+
+def evaluate_webkit(markup, program):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("WebKit", "6.0")
@@ -86,12 +96,6 @@ def webkit():
     loop = GLib.MainLoop()
     session = WebKit.NetworkSession.new_ephemeral()
     view = WebKit.WebView(network_session=session)
-    fixture = list(cases())
-    markup = ''.join(item.markup(i) for i, item in enumerate(fixture))
-    programs = ['const results=[];']
-    for i, item in enumerate(fixture):
-        programs.append('{' + item.script(i) + f'results.push([value{i},item{i}.className]);' + '}')
-    programs.append('JSON.stringify(results)')
     answers = []
 
     def evaluated(view, response, unused):
@@ -102,7 +106,7 @@ def webkit():
 
     def loaded(view, status):
         if status == WebKit.LoadEvent.FINISHED:
-            view.evaluate_javascript('\n'.join(programs), -1, None, None, None, evaluated, None)
+            view.evaluate_javascript(program, -1, None, None, None, evaluated, None)
 
     view.connect("load-changed", loaded)
     view.load_html('<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><body>'
@@ -114,7 +118,7 @@ def webkit():
     print("DOM_REF=" + answers[0])
 
 
-def browser_reference(folder, env):
+def browser_reference(folder, env, runner=__file__):
     run = env.copy()
     run.update(XDG_RUNTIME_DIR=str(folder / 'runtime'), XDG_CACHE_HOME=str(folder / 'cache'),
                XDG_DATA_HOME=str(folder / 'data'), XDG_CONFIG_HOME=str(folder / 'config'),
@@ -126,7 +130,7 @@ def browser_reference(folder, env):
     if not xvfb:
         raise RuntimeError("Missing xvfb-run on PATH")
     reply = subprocess.run([xvfb, "-a", "-s", "-screen 0 960x600x24 -nolisten tcp",
-                            sys.executable, "-B", str(Path(__file__).resolve()), "--webkit-child"],
+                            sys.executable, "-B", str(Path(runner).resolve()), "--webkit-child"],
                            env=run, cwd=folder, capture_output=True, timeout=45)
     if reply.returncode:
         raise RuntimeError(reply.stderr.decode(errors='replace'))

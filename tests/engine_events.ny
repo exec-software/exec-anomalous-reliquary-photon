@@ -95,11 +95,11 @@ fn targets()
 end fn
 
 fn refusals()
-  for script in ["b.addEventListener('load', () => {});", "b.addEventListener('click', (e) => {});",
+  for script in ["b.addEventListener('load', () => {});", "b.addEventListener('click', (x, y) => {});",
       "b.addEventListener('click', () => out.textContent = 'bad');", "b.addEventListener('click', () = > {});",
       "b.addEventListener('click', ()\n=> {});", "b.addEventListener('click', ()/*\n*/=> {});",
       "b.addEventListener('click', () => {", "b.addEventListener('click', () => {}",
-      "b.addEventListener('click', () => {}, true);", "out.addEventListener('click', () => {});",
+      "b.addEventListener('click', () => {}, true, false);", "out.addEventListener('change', () => {});",
       listener("b.addEventListener('click', () => {});"), listener("fetch('x');"),
       listener("out.innerHTML = 'x';"), listener("let x = 1; const x = 2;"), listener("let x = ;"),
       listener("out.textContent = 'a' out.textContent = 'b'"), listener("x = (2;"),

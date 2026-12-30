@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- Copyright (C) MMVIII - MMXXVI Execute Software. All rights reserved.
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Relay</title>
+  <style>
+    body { background: #121622; color: #f4f6fc; margin: 0; padding: 26px }
+    .kicker { color: #92e6ce; font-size: 14px; font-weight: bold }
+    h1 { font-size: 40px; margin: 0 }
+    #status { font-size: 18px }
+    .offline { color: #b9c5da }
+    .idle { color: #a8d8ff }
+    .sent { color: #88e8c4 }
+    .held { color: #ffc68b }
+    .space { padding: 4px }
+    .gap { padding: 9px }
+    section { background: #1b2334; padding: 18px }
+    .step { padding: 12px; background: #2a354b; color: #c3cde0; font-size: 17px }
+    .turn { padding: 12px }
+    .in { background: #93cdff; color: #102844 }
+    .pass { background: #c5aeff; color: #301957 }
+    .stop { background: #ffbf81; color: #482510 }
+    .out { background: #78dfbd; color: #0a332b }
+    button { color: #101724; font-size: 20px; font-weight: bold }
+    #send { background: #96eacf }
+    #absorb { background: #ffca92 }
+    #reset { background: #e3e8f4 }
+    p { margin: 0; color: #bdc9de; font-size: 16px }
+  </style>
+</head>
+<body>
+  <div class="kicker">PHOTON  /  FIELD NOTES  08</div>
+  <div class="space"></div>
+  <h1>Relay  <span id="status" class="offline">Scripts off</span></h1>
+  <div class="gap"></div>
+  <section>
+    <div id="capture" class="step"><strong>01   Capture</strong>   /   The panel detects the click.</div>
+    <div class="turn">
+      <div id="target" class="step"><strong>02   Target</strong>   /   <span id="action">The button handles the pulse.</span></div>
+    </div>
+    <div id="bubble" class="step"><strong>03   Bubble </strong>   /   The click returns to the panel.</div>
+  </section>
+  <div class="gap"></div>
+  <div id="panel"><button id="send"> Transmit </button>   <button id="absorb"> Absorb </button>   <button id="reset"> Reset </button></div>
+  <div class="space"></div>
+  <p id="hint">Open with --scripts to follow a click through the panel.</p>
+  <script>
+    const panel = document.getElementById('panel');
+    const send = document.getElementById('send');
+    const absorb = document.getElementById('absorb');
+    const reset = document.getElementById('reset');
+    const capture = document.getElementById('capture');
+    const target = document.getElementById('target');
+    const action = document.getElementById('action');
+    const bubble = document.getElementById('bubble');
+    const status = document.getElementById('status');
+    let count = 0;
+    status.className = 'idle';
+    status.textContent = 'Ready';
+    document.getElementById('hint').textContent = 'Transmit sends a pulse back to the panel. Absorb stops it at the button.';
+
+    panel.addEventListener('click', (event) => {
+      if (event.currentTarget === panel && event.eventPhase === 1) {
+        count = count + 1;
+        capture.className = 'step in';
+        bubble.className = 'step';
+      }
+    }, true);
+
+    send.addEventListener('click', (event) => {
+      if (event.eventPhase === 2) {
+        target.className = 'step pass';
+        action.textContent = 'Transmit lets the pulse through.';
+      }
+    });
+
+    absorb.addEventListener('click', (event) => {
+      event.stopPropagation();
+      target.className = 'step stop';
+      action.textContent = 'Absorb stops the pulse here.';
+      status.className = 'held';
+      status.textContent = 'Pulse ' + count + '  ·  Absorbed';
+    });
+
+    panel.addEventListener('click', (event) => {
+      if (event.target === reset) {
+        count = 0;
+        capture.className = 'step';
+        target.className = 'step';
+        action.textContent = 'The button handles the pulse.';
+        status.className = 'idle';
+        status.textContent = 'Ready';
+      } else if (event.eventPhase === 3) {
+        bubble.className = 'step out';
+        status.className = 'sent';
+        status.textContent = 'Pulse ' + count + '  ·  Delivered';
+      }
+    });
+  </script>
+</body>
+</html>

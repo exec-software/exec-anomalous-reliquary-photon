@@ -75,6 +75,20 @@ whitespace that distinguishes a forced toggle from a list rewrite.
 hides itself, try the old press again and try its former index on the
 new revision. Neither should invoke the listener.
 
+For [click propagation](docs/adr/0031-engine-propagation.md), check
+both visits at the button. They share phase 2, but a stop during
+capture skips the second visit. A callback that removes a whole group
+can still reach its ancestors on the original path. Exercise the
+48-level case with many buttons. Repeating an ancestor and listener
+search for every button on every frame used a large share of the
+worker CPU allowance. Index paths once and recheck visibility and
+attachment on each use.
+
+When a nested block shadows the event parameter, apply the local
+binding rules from the opening brace. A skipped operand may mention
+that local before the declaration. Reading it on a live path must
+fail until initialization. Include both cases when changing validation.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

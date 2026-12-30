@@ -27,12 +27,13 @@ Photon parses HTML, builds its own DOM, applies CSS and paints directly
 on the NIL canvas. The optional JavaScript interpreter can read and
 replace DOM text, [change classes](docs/engine.md#element-classes),
 evaluate [conditions](docs/engine.md#conditional-scripts)
-and handle [button clicks](docs/engine.md#button-events)
+and [dispatch button clicks](docs/engine.md#click-propagation)
 in a trusted panel. Scripts start disabled. On Linux the native commands
 use a [restricted worker](docs/adr/0024-linux-page-worker.md) for document
 processing. Live websites remain on WebKitGTK.
 
 ```sh
+./photon panel --scripts examples/relay.html
 ./photon panel --scripts examples/prism.html
 ./photon panel --scripts examples/signal.html
 ./photon panel --scripts examples/emission.html
@@ -40,7 +41,14 @@ processing. Live websites remain on WebKitGTK.
 ./photon render --width 420 examples/spectrum.html > spectrum.svg
 ```
 
-Prism opens in a temporary workspace. Choose **Below 550 nm** to pass
+Relay opens in a temporary workspace. Choose **Transmit** to see the
+click travel to the button and back. **Absorb** stops it at the button.
+**Reset** works through a listener on the parent. Try it with **Tab**
+and **Enter**.
+
+![Relay showing capture, target and bubbling](docs/relay.png)
+
+In [Prism](docs/engine.md#element-classes), choose **Below 550 nm** to pass
 four of the seven bands. **Show all** appears while a filter is active.
 Try the controls with **Tab** and **Enter**. Resize the panel to reflow
 the spectrum without losing your selection. The other two panels explore
@@ -52,8 +60,6 @@ adds a document with scripts off. **Ctrl+T** opens a regular browser panel
 and **Ctrl+Shift+S** pairs them. **Ctrl+R** restarts the selected local
 renderer from its in-memory copy. A saved session restores that slot as
 a Start page. [How document panels work](docs/engine.md#workspace-panels).
-
-![Prism showing four bands below 550 nm](docs/prism.png)
 
 To see Photon fetch a page from a [local development server](docs/engine.md#loopback-previews),
 run `python3 examples/loopback_demo.py`. **Ctrl+R** requests a new color.

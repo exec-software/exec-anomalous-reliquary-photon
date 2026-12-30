@@ -176,6 +176,8 @@ end struct
 # Each registered body retains its exact lexical environment.
 pub struct js_listener
   target: i32
+  capture: bool
+  parameter: text
   tokens: array<js_token>
   start: i32
   outer: array<js_binding>
@@ -187,6 +189,20 @@ struct js_budget
   dom_ops: i32
 end struct
 
+# One press owns this state. A parameter exposes individual fields only,
+# so a binding can retain a target but never the dispatch machinery.
+struct js_click
+  target: i32
+  current: i32
+  phase: i32
+  stopped: bool
+  immediate: bool
+end struct
+
+fn js_new_click(target: i32) -> js_click
+  return js_click { target: target, current: -1, phase: 0, stopped: false, immediate: false }
+end fn
+
 struct js_machine
   tree: dom_tree
   tokens: array<js_token>
@@ -195,7 +211,9 @@ struct js_machine
   declarations: array<js_declaration>
   listeners: array<js_listener>
   budget: js_budget
-  handler: bool
+  handler_scope: i32
+  parameter: text
+  click: js_click
   checking: bool
   problem: text
 end struct
@@ -252,9 +270,25 @@ fn js_dom_op(vm: js_machine) -> bool
   return vm.budget.dom_ops <= 64
 end fn
 
+fn js_element(id: i32) -> js_value
+  return js_value { kind: "element", data: "", number: 0, element: id }
+end fn
+
+fn js_event_read(vm: js_machine) -> js_value
+  let member = js_member(vm)
+  if not vm.checking and not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
+  if member == "target" then return js_element(vm.click.target) end if
+  if member == "currentTarget" then return js_element(vm.click.current) end if
+  if member == "type" then return js_string("click") end if
+  if member == "eventPhase" then return js_number(vm, vm.click.phase as i64) end if
+  if member == "bubbles" then return js_boolean(true) end if
+  return js_fail(vm, "Expected a supported click event property")
+end fn
+
 fn js_name(vm: js_machine, depth: i32) -> js_value
   let name = vm.tokens[vm.at].value
   if not js_take(vm, "name") then return js_fail(vm, "Expected an identifier") end if
+  if name == vm.parameter then return js_event_read(vm) end if
   if name != "document" then
     if vm.checking and not js_reserved(name) then return js_string("") end if
     let i = js_binding_index(vm, name)
@@ -273,7 +307,7 @@ fn js_name(vm: js_machine, depth: i32) -> js_value
   if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
   let id = element_by_id(vm.tree, key.data)
   if id < 0 then return js_fail(vm, "Element not found") end if
-  return js_value { kind: "element", data: "", number: 0, element: id }
+  return js_element(id)
 end fn
 
 fn js_member(vm: js_machine) -> text
@@ -465,10 +499,34 @@ fn js_enter(vm: js_machine, scope: i32) -> array<js_binding>
   end for
   for local in vm.declarations
     if local.scope != scope then continue end if
+    # A nested let shadows the parameter even before initialization.
+    if local.name == vm.parameter then vm.parameter = "" end if
     let pending = js_value { kind: "pending", data: "", number: 0, element: -1 }
     cells.push(js_binding { name: local.name, fixed: local.fixed, value: pending })
   end for
   return cells
+end fn
+
+# During validation js_enter has no declaration table yet. Look ahead
+# only in a nested listener block to decide whether the parameter syntax
+# applies. Token kinds keep quoted braces and deeper blocks out of scope.
+fn js_shadows_parameter(vm: js_machine) -> bool
+  let mut i = vm.at
+  let mut nested = 0
+  while vm.tokens[i].kind != "end"
+    let token = vm.tokens[i]
+    if token.kind == "}" then
+      if nested == 0 then return false end if
+      nested = nested - 1
+    else if token.kind == "{" then
+      nested = nested + 1
+    else if nested == 0 and token.kind == "name" and (token.value == "let" or token.value == "const")
+      and vm.tokens[i + 1].kind == "name" and vm.tokens[i + 1].value == vm.parameter then
+      return true
+    end if
+    i = i + 1
+  end while
+  return false
 end fn
 
 fn js_block(vm: js_machine, evaluate: bool, depth: i32) -> text
@@ -479,9 +537,15 @@ fn js_block(vm: js_machine, evaluate: bool, depth: i32) -> text
     return ""
   end if
   let outer = vm.bindings
-  if not vm.checking then vm.bindings = js_enter(vm, start) end if
+  let parameter = vm.parameter
+  if not vm.checking then
+    vm.bindings = js_enter(vm, start)
+  else if parameter != "" and start != vm.handler_scope and js_shadows_parameter(vm) then
+    vm.parameter = ""
+  end if
   let issue = js_statements(vm, start, depth)
   vm.bindings = outer
+  vm.parameter = parameter
   if issue != "" then return issue end if
   if not js_take(vm, "}") then return "Expected end of block" end if
   if vm.checking then vm.tokens[start].after = vm.at end if
@@ -489,27 +553,39 @@ fn js_block(vm: js_machine, evaluate: bool, depth: i32) -> text
 end fn
 
 fn js_register(vm: js_machine, id: i32, depth: i32) -> text
-  if vm.handler then return "Nested listeners are unsupported" end if
+  if vm.handler_scope >= 0 then return "Nested listeners are unsupported" end if
   if not vm.checking then
-    if vm.tree.nodes[id].tag != "button" then return "Expected a button" end if
     if vm.listeners.len() >= 32 then return "Too many click listeners" end if
     if not js_dom_op(vm) then return "Too many DOM operations" end if
   end if
   vm.at = vm.at + 2
   if not js_take(vm, "(") or vm.tokens[vm.at].value != "click" or not js_take(vm, "string")
-    or not js_take(vm, ",") or not js_take(vm, "(") or not js_take(vm, ")")
-    or not js_take(vm, "=>") then
-    return "Expected a click listener with a zero-argument arrow block"
+    or not js_take(vm, ",") then return "Expected a click listener" end if
+  let wrapped = js_take(vm, "(")
+  let mut parameter = ""
+  if not wrapped or vm.tokens[vm.at].kind != ")" then
+    parameter = vm.tokens[vm.at].value
+    if not js_take(vm, "name") or js_reserved(parameter) then return "Expected a click parameter" end if
   end if
+  if (wrapped and not js_take(vm, ")")) or not js_take(vm, "=>") then return "Expected an arrow block" end if
   let start = vm.at
-  vm.handler = true
+  vm.handler_scope = start
+  vm.parameter = parameter
   let issue = js_block(vm, false, depth)
-  vm.handler = false
+  vm.handler_scope = -1
+  vm.parameter = ""
   if issue != "" then return issue end if
+  let mut capture = false
+  if js_take(vm, ",") then
+    capture = js_keyword(vm, "true")
+    if not capture and not js_keyword(vm, "false") then return "Expected a boolean capture flag" end if
+    vm.at = vm.at + 1
+  end if
   if not js_take(vm, ")") or not js_terminated(vm) then return "Expected the end of a click listener" end if
   if not vm.checking then
     vm.listeners.push(js_listener {
-      target: id, tokens: vm.tokens, start: start, outer: vm.bindings, declarations: vm.declarations
+      target: id, capture: capture, parameter: parameter, tokens: vm.tokens, start: start,
+      outer: vm.bindings, declarations: vm.declarations
     })
   end if
   return ""
@@ -542,6 +618,19 @@ fn js_if(vm: js_machine, depth: i32) -> text
   return ""
 end fn
 
+fn js_stop(vm: js_machine, immediate: bool) -> text
+  vm.at = vm.at + 3
+  if not js_take(vm, "(") or not js_take(vm, ")") or not js_terminated(vm) then
+    return "Expected a stop method with no arguments"
+  end if
+  if not vm.checking then
+    if not js_dom_op(vm) then return "Too many DOM operations" end if
+    vm.click.stopped = true
+    if immediate then vm.click.immediate = true end if
+  end if
+  return ""
+end fn
+
 fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
   if js_keyword(vm, "if") then return js_if(vm, depth) end if
   let keyword = vm.tokens[vm.at].value
@@ -554,6 +643,7 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
     let name = vm.tokens[vm.at].value
     if not js_take(vm, "name") or js_reserved(name) then return "Expected a binding name" end if
     if vm.checking then
+      if name == vm.parameter and scope == vm.handler_scope then return "Cannot redeclare the click parameter" end if
       for local in vm.declarations
         if local.scope == scope and local.name == name then return "Expected an unused binding name" end if
       end for
@@ -563,7 +653,7 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
       if binding < 0 or vm.bindings[binding].value.kind != "pending" then return "Invalid local binding" end if
     end if
   else if vm.tokens[vm.at].kind == "name" and vm.tokens[vm.at + 1].kind == "=" then
-    if js_reserved(keyword) then return "Expected a mutable binding" end if
+    if js_reserved(keyword) or keyword == vm.parameter then return "Expected a mutable binding" end if
     if not vm.checking then
       binding = js_binding_index(vm, keyword)
       if binding < 0 or vm.bindings[binding].fixed or vm.bindings[binding].value.kind == "pending" then
@@ -572,6 +662,13 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
     end if
     vm.at = vm.at + 1
   else
+    if vm.parameter != "" and js_keyword(vm, vm.parameter) and vm.tokens[vm.at + 1].kind == "."
+      and vm.tokens[vm.at + 2].kind == "name" then
+      let method = vm.tokens[vm.at + 2].value
+      if method == "stopPropagation" or method == "stopImmediatePropagation" then
+        return js_stop(vm, method == "stopImmediatePropagation")
+      end if
+    end if
     let target = js_name(vm, 0)
     if vm.problem != "" then return vm.problem end if
     if not vm.checking and target.kind != "element" then return "Expected an element" end if
@@ -638,7 +735,8 @@ pub fn register_script(tree: dom_tree, source: text, listeners: array<js_listene
   if scanned.is_error() then return Result.Error(scanned.unwrap_error()) end if
   let vm = js_machine {
     tree: tree, tokens: scanned.unwrap(), at: 0, bindings: [], declarations: [], listeners: listeners,
-    budget: js_budget { statements: 0, dom_ops: 0 }, handler: false, checking: true, problem: ""
+    budget: js_budget { statements: 0, dom_ops: 0 }, handler_scope: -1, parameter: "",
+    click: js_new_click(-1), checking: true, problem: ""
   }
   let syntax = js_statements(vm, -1, 0)
   if syntax != "" then return Result.Error(js_error(vm, syntax)) end if
@@ -655,19 +753,48 @@ pub fn execute_script(tree: dom_tree, source: text) -> Result<bool, text>
   return register_script(tree, source, [])
 end fn
 
-# One input gesture shares a budget across all matching handlers. Only
-# already parsed blocks can execute. A failed dispatch retires the worker.
-pub fn dispatch_click(tree: dom_tree, listeners: array<js_listener>, target: i32) -> text
-  let budget = js_budget { statements: 0, dom_ops: 0 }
+# Both target visits have phase 2. A normal stop still allows the
+# remaining listeners on this visit, including after DOM detachment.
+fn js_visit(tree: dom_tree, listeners: array<js_listener>, budget: js_budget, click: js_click,
+    id: i32, capture: bool) -> text
+  click.current = id
+  click.phase = if capture then 1 else 3 end if
+  if id == click.target then click.phase = 2 end if
   for callback in listeners
-    if callback.target != target then continue end if
+    if callback.target != id or callback.capture != capture then continue end if
     let vm = js_machine {
       tree: tree, tokens: callback.tokens, at: callback.start, bindings: callback.outer,
-      declarations: callback.declarations, listeners: [], budget: budget,
-      handler: true, checking: false, problem: ""
+      declarations: callback.declarations, listeners: [], budget: budget, handler_scope: callback.start,
+      parameter: callback.parameter, click: click, checking: false, problem: ""
     }
     let issue = js_block(vm, true, 0)
     if issue != "" then return js_error(vm, issue) end if
+    if click.immediate then break end if
+  end for
+  return ""
+end fn
+
+# Freeze the path before capture. One gesture shares a single budget
+# across every listener, even if a callback replaces an ancestor's text.
+pub fn dispatch_click(tree: dom_tree, listeners: array<js_listener>, target: i32) -> text
+  let path: array<i32> = []
+  let mut cursor = target
+  while cursor > 0 and cursor < tree.nodes.len()
+    path.push(cursor)
+    cursor = tree.nodes[cursor].parent
+  end while
+  if cursor != 0 or path.len() == 0 then return "Expected an attached click target" end if
+  let budget = js_budget { statements: 0, dom_ops: 0 }
+  let click = js_new_click(target)
+  let mut index = path.len() as i32
+  while index > 0
+    index = index - 1
+    let issue = js_visit(tree, listeners, budget, click, path[index], true)
+    if issue != "" or click.stopped then return issue end if
+  end while
+  for id in path
+    let issue = js_visit(tree, listeners, budget, click, id, false)
+    if issue != "" or click.stopped then return issue end if
   end for
   return ""
 end fn
