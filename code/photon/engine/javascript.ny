@@ -6,6 +6,7 @@ module photon.engine.javascript
 import nil.std.core
 import nil.std.text
 import photon.engine.dom
+import photon.engine.classes
 
 # A small, closed grammar. A string which spells an operator is always
 # data. Source offsets are UTF-8 byte offsets, including in diagnostics.
@@ -275,8 +276,66 @@ fn js_name(vm: js_machine, depth: i32) -> js_value
   return js_value { kind: "element", data: "", number: 0, element: id }
 end fn
 
-fn js_property(vm: js_machine) -> bool
-  return js_take(vm, ".") and vm.tokens[vm.at].value == "textContent" and js_take(vm, "name")
+fn js_member(vm: js_machine) -> text
+  if not js_take(vm, ".") then return "" end if
+  let name = vm.tokens[vm.at].value
+  if not js_take(vm, "name") then return "" end if
+  return name
+end fn
+
+# Parse every argument during validation, including calls in skipped arms.
+# Keep the receiver in this document. The only values exposed to a script
+# are strings and the boolean results of contains, toggle and replace.
+fn js_class_call(vm: js_machine, id: i32, depth: i32, statement: bool) -> js_value
+  let method = js_member(vm)
+  if not statement and (method == "add" or method == "remove") then
+    return js_fail(vm, "Use add and remove as statements")
+  end if
+  if not js_take(vm, "(") then return js_fail(vm, "Expected a classList method call") end if
+  let names: array<text> = []
+  let mut force: Option<bool> = Option.None
+  let mut count = 0
+  while true
+    count = count + 1
+    if count > 8 then return js_fail(vm, "Too many classList arguments") end if
+    let arg = js_expr(vm, 1, depth + 1)
+    if vm.problem != "" then return arg end if
+    if not vm.checking then
+      if method == "toggle" and count == 2 then
+        if arg.kind != "boolean" then return js_fail(vm, "Expected a boolean toggle force") end if
+        force = Option.Some(js_truthy(arg))
+      else
+        if arg.kind != "string" then return js_fail(vm, "Expected a class name string") end if
+        names.push(arg.data)
+      end if
+    end if
+    if not js_take(vm, ",") then break end if
+  end while
+  if not js_take(vm, ")") or not class_arity(method, count) then
+    return js_fail(vm, "Unsupported classList call or argument count")
+  end if
+  if vm.checking then return js_boolean(false) end if
+  if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
+  let result = apply_classes(vm.tree, id, method, names, force)
+  if result.is_error() then return js_fail(vm, result.unwrap_error()) end if
+  return js_boolean(result.unwrap())
+end fn
+
+fn js_read_member(vm: js_machine, target: js_value, depth: i32) -> js_value
+  let member = js_member(vm)
+  if member == "classList" then return js_class_call(vm, target.element, depth, false) end if
+  if member != "textContent" and member != "className" then return js_fail(vm, "Unsupported element property") end if
+  if vm.checking then return js_string("") end if
+  if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
+  if member == "className" then
+    let raw = attribute(vm.tree, target.element, "class")
+    let parsed = class_tokens(raw)
+    if parsed.is_error() then return js_fail(vm, parsed.unwrap_error()) end if
+    return js_string(raw)
+  end if
+  let content = text_content(vm.tree, target.element)
+  if content.len() > 8192 then return js_fail(vm, "String too large") end if
+  return js_string(content)
 end fn
 
 fn js_binary(vm: js_machine, left: js_value, op: text, right: js_value) -> js_value
@@ -360,13 +419,7 @@ fn js_expr(vm: js_machine, minimum: i32, depth: i32) -> js_value
   end if
   if vm.problem != "" then return left end if
   if (vm.checking or left.kind == "element") and vm.tokens[vm.at].kind == "." then
-    if not js_property(vm) then return js_fail(vm, "Expected textContent") end if
-    if not vm.checking then
-      if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
-      let content = text_content(vm.tree, left.element)
-      if content.len() > 8192 then return js_fail(vm, "String too large") end if
-      left = js_string(content)
-    end if
+    left = js_read_member(vm, left, depth)
   end if
   while vm.problem == ""
     let op = vm.tokens[vm.at].kind
@@ -495,6 +548,7 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
   let declaration = js_keyword(vm, "let") or js_keyword(vm, "const")
   let mut binding = -1
   let mut element = -1
+  let mut member = ""
   if declaration then
     vm.at = vm.at + 1
     let name = vm.tokens[vm.at].value
@@ -525,7 +579,14 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
       and vm.tokens[vm.at + 1].value == "addEventListener" then
       return js_register(vm, target.element, depth)
     end if
-    if not js_property(vm) then return "Expected a textContent target" end if
+    member = js_member(vm)
+    if member == "classList" then
+      let ignored = js_class_call(vm, target.element, 0, true)
+      if vm.problem != "" then return vm.problem end if
+      if not js_terminated(vm) then return "Expected a semicolon" end if
+      return ""
+    end if
+    if member != "textContent" and member != "className" then return "Expected a writable element property" end if
     element = target.element
   end if
   if not js_take(vm, "=") then return "Expected an assignment" end if
@@ -536,8 +597,14 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
   if binding >= 0 then
     vm.bindings[binding].value = value
   else
-    if value.kind == "element" then return "Cannot assign an element to textContent" end if
     if not js_dom_op(vm) then return "Too many DOM operations" end if
+    if member == "className" then
+      if value.kind != "string" then return "Expected a className string" end if
+      let updated = set_class_name(vm.tree, element, value.data)
+      if updated.is_error() then return updated.unwrap_error() end if
+      return ""
+    end if
+    if value.kind == "element" then return "Cannot assign an element to textContent" end if
     let changed = replace_text(vm.tree, element, value.data)
     if changed.is_error() then return changed.unwrap_error() end if
   end if

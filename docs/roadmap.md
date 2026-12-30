@@ -43,6 +43,12 @@ and preserve block bindings captured by listeners. The [optical switch](engine.m
 exercises this in a live panel. The [optional reference test](../tests/engine_reference.py)
 compares the supported subset with Node.js on local fixtures.
 
+[Element classes](adr/0030-engine-classes.md) now connect DOM updates
+to CSS and keyboard navigation. [Prism](engine.md#element-classes)
+hides and restores a button while preserving its listener. The
+[WebKitGTK comparison](../tests/class_reference.py) checks class order,
+raw spacing and return values on local fixtures.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an

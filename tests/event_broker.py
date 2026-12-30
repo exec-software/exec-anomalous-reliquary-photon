@@ -111,6 +111,42 @@ def exercise(peer, replies):
     expect(b"-", b"press 11 640 1 0")
     peer.sendall(b"close 11\n")
 
+    # A hidden button loses its hit region. Revealing the same DOM node
+    # restores its listener, but cannot revive a press from an older layout.
+    start(12, b"""<style>.hidden { display:none }</style>
+      <button id="show">Show</button><button id="hide" class="hidden">Hide</button>
+      <p id="total">seen0</p><script>
+      const hide = document.getElementById('hide');
+      let n = 0;
+      document.getElementById('show').addEventListener('click', () => {
+        hide.classList.remove('hidden');
+      });
+      hide.addEventListener('click', () => {
+        hide.classList.add('hidden');
+        n = n + 1;
+        document.getElementById('total').textContent = 'seen' + n;
+      });
+      </script>""")
+
+    def controls(visible, total):
+        reply = frame()
+        header, version, count, *items = reply.split(b"|")
+        expected = 2 if visible else 1
+        if (header != b"12 640 B1" or int(count) != expected or items[2 * expected] != b"P1"
+                or (b"|Hide|" in reply) != visible or f"|seen{total}|".encode() not in reply):
+            raise AssertionError(f"Unexpected class-controlled frame {reply[:200]!r}")
+        return b"press 12 640 " + version + b" ", items[:2 * expected:2]
+
+    prefix, (show,) = controls(False, 0)
+    for total in range(2):
+        expect(b"OK", prefix + show)
+        current, (_, hide) = controls(True, total)
+        expect(b"OK", current + hide)
+        prefix, (show,) = controls(False, total + 1)
+        expect(b"-", current + hide)
+        expect(b"-", prefix + hide)
+    peer.sendall(b"close 12\n")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

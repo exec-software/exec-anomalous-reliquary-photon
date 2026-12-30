@@ -159,6 +159,52 @@ Syntax errors anywhere in the program stop it before its first DOM
 write. Skipped paths consume the source and syntax budgets but do no
 DOM work. A runtime error in a selected arm still stops the worker.
 
+## Element classes
+
+Run `./photon panel --scripts examples/prism.html` in a checkout or
+`./photon panel --scripts prism.html` in the portable directory.
+[Prism](../examples/prism.html) applies a filter by changing classes on
+the spectrum bands. **Show all** appears when you choose a filter and
+disappears when you reset it.
+
+![Four bands pass the short-wave filter](prism.png)
+
+A script can reuse CSS rules and keep the same elements and listeners.
+
+```html
+<style>.dim { color: #808080 }</style>
+<p id="band">Violet</p>
+<button id="filter">Filter</button>
+<script>
+  const band = document.getElementById('band');
+  document.getElementById('filter').addEventListener('click', () => {
+    const dim = band.classList.toggle('dim');
+    band.textContent = dim ? 'Violet muted' : 'Violet';
+  });
+</script>
+```
+
+| Operation | Supported behavior |
+| --- | --- |
+| `el.className` | Read or assign the exact class string, including spacing and repeated names. A missing class reads as an empty string. |
+| `el.classList.contains(name)` | Check a single case-sensitive token. An empty or whitespace-containing name returns false. |
+| `el.classList.add(a, b)`, `el.classList.remove(a, b)` | Use one to eight string arguments as a statement. Validate them together before writing. |
+| `el.classList.toggle(name, force)` | Set membership to a boolean, or invert it when the second argument is omitted. Return the resulting membership. |
+| `el.classList.replace(old, next)` | Return false if the old name is absent. When both names exist, keep the earlier position and remove the duplicate. |
+
+Call methods directly on the element's `classList`. A token used to
+change a list must be nonempty and contain no ASCII whitespace. List
+writes preserve order, remove duplicates and separate names with a
+single space. A forced toggle that leaves membership unchanged and a
+failed replacement preserve the raw attribute. Each property read,
+write or method call costs one DOM operation, plus the cost of any
+lookups or argument expressions.
+
+Changing a class can hide an entire subtree with `display:none`. Its
+buttons leave the next frame and keyboard order. Revealing them restores
+their original listeners with new hit regions. A pending press from the
+old frame stays invalid. See [ADR 0030](adr/0030-engine-classes.md).
+
 ## Loopback previews
 
 The native Linux shell can follow text links on a trusted
@@ -265,7 +311,8 @@ an address-scoped grant and cancellation on revocation.
    Supported operations include initialized `let` and `const`, assignment,
    strings, booleans, [conditions](#conditional-scripts), parentheses,
    integer arithmetic, concatenation,
-   `document.getElementById` and reading or replacing `textContent`.
+   `document.getElementById`, [element classes](#element-classes) and
+   reading or replacing `textContent`.
    Separate statements with semicolons. Numeric results must be integers
    between −2,147,483,647 and 2,147,483,647. Division must be exact.
    A [button click listener](#button-events) can use a zero-argument
@@ -305,6 +352,7 @@ small subset of those specifications.
 | Each program | 1,024 tokens, 64 statements, 64 DOM operations, 16 nested conditions including `else if`, 24 expression levels, 8,192 bytes per string |
 | Click listeners | 32 per document, up to 256 active text runs per layout |
 | Each press | 64 statements and 64 DOM operations shared across listeners |
+| Class values processed by scripts or selectors | 1,024 bytes, 64 tokens before deduplication |
 | CSS | 16,384 bytes, 128 selectors, 131,072 class comparisons |
 | Output | Width 160–2,048 px, height up to 8,192 px, 4,096 paint operations |
 
@@ -368,9 +416,16 @@ muted routing, resize and restart. With Node.js installed, the optional
 the native engine and strict VM with Node's evaluation of the same local
 fixtures. This checks the supported subset, including short-circuit
 results and block scope. It does not measure full JavaScript conformance.
+Use `python3 -B tests/class_panels.py` to exercise the Prism filters.
+The optional `python3 -B tests/class_reference.py --vm` compares class
+attributes and return values against an ephemeral WebKitGTK document
+under Xvfb. It requires PyGObject and GTK 4 and WebKit 6.0 introspection
+data. All fixture source is local. The comparison includes raw attribute
+spelling before the renderer collapses whitespace.
+
 These Python tests accept `--package DIR` for an extracted portable
 build. See [ADR 0022](adr/0022-page-engine.md), [ADR 0024](adr/0024-linux-page-worker.md),
 [ADR 0025](adr/0025-local-document-panels.md), [ADR 0026](adr/0026-loopback-engine.md),
 [ADR 0027](adr/0027-engine-links.md), [ADR 0028](adr/0028-engine-events.md),
-[ADR 0029](adr/0029-engine-conditions.md) and
+[ADR 0029](adr/0029-engine-conditions.md), [ADR 0030](adr/0030-engine-classes.md) and
 [the integration gates](roadmap.md#photon-page-engine).
