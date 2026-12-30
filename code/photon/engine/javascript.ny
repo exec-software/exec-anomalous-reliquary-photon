@@ -110,7 +110,20 @@ fn js_scan(source: text) -> Result<array<js_token>, text>
     else
       if c > 127 or c == 0 then return Result.Error(js_problem(start, "Unsupported character")) end if
       kind = source.substr(start, 1)
-      if index_of("().;=+-*/%", kind) < 0 then return Result.Error(js_problem(start, "Unsupported token")) end if
+      if index_of("().;=+-*/%,{}", kind) < 0 then return Result.Error(js_problem(start, "Unsupported token")) end if
+      if kind == "=" and js_byte(source, i) == 62 then
+        # An arrow cannot be split, or follow a line terminator.
+        if tokens.len() == 0 then return Result.Error(js_problem(start, "Unexpected arrow")) end if
+        let mut gap = tokens[tokens.len() - 1].offset + 1
+        while gap < start
+          if js_byte(source, gap) == 10 or js_byte(source, gap) == 13 or js_separator(source, gap) then
+            return Result.Error(js_problem(start, "Line break before arrow"))
+          end if
+          gap = gap + 1
+        end while
+        kind = "=>"
+        i = i + 1
+      end if
       # Never reinterpret a JavaScript update as two binary/unary operators.
       if (c == 43 or c == 45) and js_byte(source, i) == c then
         return Result.Error(js_problem(start, "Unsupported update operator"))
@@ -137,13 +150,31 @@ struct js_binding
   value: js_value
 end struct
 
+# The body is a checked range of the original script's tokens. Siblings
+# share that script's binding cells. Only local declarations are templates.
+pub struct js_listener
+  target: i32
+  tokens: array<js_token>
+  start: i32
+  outer: array<js_binding>
+  locals: array<js_binding>
+end struct
+
+struct js_budget
+  statements: i32
+  dom_ops: i32
+end struct
+
 struct js_machine
   tree: dom_tree
   tokens: array<js_token>
   at: i32
   bindings: array<js_binding>
+  listeners: array<js_listener>
+  budget: js_budget
+  handler: bool
+  checking: bool
   problem: text
-  dom_ops: i32
 end struct
 
 fn js_string(value: text) -> js_value
@@ -168,10 +199,11 @@ fn js_take(vm: js_machine, kind: text) -> bool
 end fn
 
 fn js_binding_index(vm: js_machine, name: text) -> i32
-  let mut i = 0
-  while i < vm.bindings.len()
+  # A handler's local names shadow the script for the entire block.
+  let mut i = vm.bindings.len() as i32
+  while i > 0
+    i = i - 1
     if vm.bindings[i].name == name then return i end if
-    i = i + 1
   end while
   return -1
 end fn
@@ -182,16 +214,18 @@ fn js_reserved(name: text) -> bool
 end fn
 
 fn js_dom_op(vm: js_machine) -> bool
-  vm.dom_ops = vm.dom_ops + 1
-  return vm.dom_ops <= 64
+  vm.budget.dom_ops = vm.budget.dom_ops + 1
+  return vm.budget.dom_ops <= 64
 end fn
 
 fn js_name(vm: js_machine, depth: i32) -> js_value
   let name = vm.tokens[vm.at].value
   if not js_take(vm, "name") then return js_fail(vm, "Expected an identifier") end if
   if name != "document" then
+    if vm.checking and not js_reserved(name) then return js_string("") end if
     let i = js_binding_index(vm, name)
     if i < 0 then return js_fail(vm, "Unknown binding") end if
+    if vm.bindings[i].value.kind == "pending" then return js_fail(vm, "Uninitialized binding") end if
     return vm.bindings[i].value
   end if
   if not js_take(vm, ".") or vm.tokens[vm.at].value != "getElementById" or
@@ -199,7 +233,9 @@ fn js_name(vm: js_machine, depth: i32) -> js_value
     return js_fail(vm, "Expected document.getElementById")
   end if
   let key = js_expr(vm, 1, depth + 1)
-  if key.kind != "string" or not js_take(vm, ")") then return js_fail(vm, "Expected a string ID") end if
+  if not js_take(vm, ")") then return js_fail(vm, "Expected closing parenthesis") end if
+  if vm.checking then return js_string("") end if
+  if key.kind != "string" then return js_fail(vm, "Expected a string ID") end if
   if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
   let id = element_by_id(vm.tree, key.data)
   if id < 0 then return js_fail(vm, "Element not found") end if
@@ -246,8 +282,10 @@ fn js_expr(vm: js_machine, minimum: i32, depth: i32) -> js_value
     left = js_string(token.value)
   else if js_take(vm, "-") then
     let operand = js_expr(vm, 3, depth + 1)
-    if operand.kind != "number" then return js_fail(vm, "Expected an integer after minus") end if
-    left = js_number(vm, -operand.number)
+    if not vm.checking then
+      if operand.kind != "number" then return js_fail(vm, "Expected an integer after minus") end if
+      left = js_number(vm, -operand.number)
+    end if
   else if js_take(vm, "(") then
     left = js_expr(vm, 1, depth + 1)
     if not js_take(vm, ")") then return js_fail(vm, "Expected closing parenthesis") end if
@@ -255,12 +293,14 @@ fn js_expr(vm: js_machine, minimum: i32, depth: i32) -> js_value
     left = js_name(vm, depth)
   end if
   if vm.problem != "" then return left end if
-  if left.kind == "element" and vm.tokens[vm.at].kind == "." then
+  if (vm.checking or left.kind == "element") and vm.tokens[vm.at].kind == "." then
     if not js_property(vm) then return js_fail(vm, "Expected textContent") end if
-    if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
-    let content = text_content(vm.tree, left.element)
-    if content.len() > 8192 then return js_fail(vm, "String too large") end if
-    left = js_string(content)
+    if not vm.checking then
+      if not js_dom_op(vm) then return js_fail(vm, "Too many DOM operations") end if
+      let content = text_content(vm.tree, left.element)
+      if content.len() > 8192 then return js_fail(vm, "String too large") end if
+      left = js_string(content)
+    end if
   end if
   while vm.problem == ""
     let op = vm.tokens[vm.at].kind
@@ -269,9 +309,48 @@ fn js_expr(vm: js_machine, minimum: i32, depth: i32) -> js_value
     vm.at = vm.at + 1
     let right = js_expr(vm, rank + 1, depth + 1)
     if vm.problem != "" then return left end if
-    left = js_binary(vm, left, op, right)
+    if not vm.checking then left = js_binary(vm, left, op, right) end if
   end while
   return left
+end fn
+
+fn js_terminated(vm: js_machine) -> bool
+  let kind = vm.tokens[vm.at].kind
+  return kind == "end" or (vm.handler and kind == "}") or js_take(vm, ";")
+end fn
+
+fn js_register(vm: js_machine, id: i32) -> text
+  if vm.handler then return "Nested listeners are unsupported" end if
+  if vm.tree.nodes[id].tag != "button" then return "Expected a button" end if
+  if vm.listeners.len() >= 32 then return "Too many click listeners" end if
+  if not js_dom_op(vm) then return "Too many DOM operations" end if
+  vm.at = vm.at + 2
+  if not js_take(vm, "(") or vm.tokens[vm.at].value != "click" or not js_take(vm, "string")
+    or not js_take(vm, ",") or not js_take(vm, "(") or not js_take(vm, ")")
+    or not js_take(vm, "=>") or not js_take(vm, "{") then
+    return "Expected a click listener with a zero-argument arrow block"
+  end if
+
+  # Verify the same grammar used on dispatch, without reading bindings,
+  # performing arithmetic, looking up elements or writing to the tree.
+  let start = vm.at
+  let body = js_machine {
+    tree: vm.tree, tokens: vm.tokens, at: start, bindings: [], listeners: [],
+    budget: vm.budget, handler: true, checking: true, problem: ""
+  }
+  let issue = js_statements(body)
+  if issue != "" then
+    vm.problem = issue
+    return issue
+  end if
+  vm.at = body.at
+  if not js_take(vm, "}") or not js_take(vm, ")") or not js_terminated(vm) then
+    return "Expected the end of a click listener"
+  end if
+  vm.listeners.push(js_listener {
+    target: id, tokens: vm.tokens, start: start, outer: vm.bindings, locals: body.bindings
+  })
+  return ""
 end fn
 
 fn js_statement(vm: js_machine) -> text
@@ -283,25 +362,38 @@ fn js_statement(vm: js_machine) -> text
   if declaration then
     vm.at = vm.at + 1
     name = vm.tokens[vm.at].value
-    if not js_take(vm, "name") or js_reserved(name) or js_binding_index(vm, name) >= 0 then
-      return "Expected an unused binding name"
+    if not js_take(vm, "name") or js_reserved(name) then return "Expected a binding name" end if
+    binding = js_binding_index(vm, name)
+    if vm.handler and not vm.checking then
+      if binding < 0 or vm.bindings[binding].value.kind != "pending" then return "Invalid local binding" end if
+    else if binding >= 0 then return "Expected an unused binding name"
     end if
   else if vm.tokens[vm.at].kind == "name" and vm.tokens[vm.at + 1].kind == "=" then
     binding = js_binding_index(vm, keyword)
-    if binding < 0 or vm.bindings[binding].fixed then return "Expected a mutable binding" end if
+    if js_reserved(keyword) or (binding < 0 and not vm.checking) then return "Expected a mutable binding" end if
+    if binding >= 0 and (vm.bindings[binding].fixed or vm.bindings[binding].value.kind == "pending") then
+      return "Expected a mutable binding"
+    end if
     vm.at = vm.at + 1
   else
     let target = js_name(vm, 0)
     if vm.problem != "" then return vm.problem end if
-    if target.kind != "element" or not js_property(vm) then return "Expected a textContent target" end if
+    if not vm.checking and target.kind != "element" then return "Expected an element" end if
+    if vm.tokens[vm.at].kind == "." and vm.tokens[vm.at + 1].kind == "name"
+      and vm.tokens[vm.at + 1].value == "addEventListener" then
+      return js_register(vm, target.element)
+    end if
+    if not js_property(vm) then return "Expected a textContent target" end if
     element = target.element
   end if
   if not js_take(vm, "=") then return "Expected an assignment" end if
   let value = js_expr(vm, 1, 0)
   if vm.problem != "" then return vm.problem end if
-  if vm.tokens[vm.at].kind != "end" and not js_take(vm, ";") then return "Expected a semicolon" end if
-  if declaration then
+  if not js_terminated(vm) then return "Expected a semicolon" end if
+  if declaration and binding < 0 then
     vm.bindings.push(js_binding { name: name, fixed: keyword == "const", value: value })
+  else if vm.checking then
+    return ""
   else if binding >= 0 then
     vm.bindings[binding].value = value
   else
@@ -313,22 +405,59 @@ fn js_statement(vm: js_machine) -> text
   return ""
 end fn
 
-# The caller owns a private tree until every script succeeds. No partially
-# evaluated page can be published on failure. Bindings are local to this call.
-pub fn execute_script(tree: dom_tree, source: text) -> Result<bool, text>
+fn js_statements(vm: js_machine) -> text
+  let end_kind = if vm.handler then "}" else "end" end if
+  while vm.tokens[vm.at].kind != end_kind
+    if js_take(vm, ";") then continue end if
+    vm.budget.statements = vm.budget.statements + 1
+    if vm.budget.statements > 64 then return js_problem(vm.tokens[vm.at].offset, "Too many statements") end if
+    let problem = js_statement(vm)
+    if vm.problem != "" then return vm.problem end if
+    if problem != "" then return js_problem(vm.tokens[vm.at].offset, problem) end if
+  end while
+  return ""
+end fn
+
+# A fresh lexical environment per original script. The page publishes its
+# tree and registrations together only after each script succeeds.
+pub fn register_script(tree: dom_tree, source: text, listeners: array<js_listener>) -> Result<bool, text>
   if source.len() > 8192 then return Result.Error("JavaScript source exceeds 8192 bytes") end if
   if not valid_source(source) then return Result.Error("Invalid JavaScript source text") end if
   let scanned = js_scan(source)
   if scanned.is_error() then return Result.Error(scanned.unwrap_error()) end if
-  let vm = js_machine { tree: tree, tokens: scanned.unwrap(), at: 0, bindings: [], problem: "", dom_ops: 0 }
-  let mut statements = 0
-  while vm.tokens[vm.at].kind != "end"
-    if js_take(vm, ";") then continue end if
-    statements = statements + 1
-    if statements > 64 then return Result.Error(js_problem(vm.tokens[vm.at].offset, "Too many statements")) end if
-    let problem = js_statement(vm)
-    if vm.problem != "" then return Result.Error(vm.problem) end if
-    if problem != "" then return Result.Error(js_problem(vm.tokens[vm.at].offset, problem)) end if
-  end while
+  let vm = js_machine {
+    tree: tree, tokens: scanned.unwrap(), at: 0, bindings: [], listeners: listeners,
+    budget: js_budget { statements: 0, dom_ops: 0 }, handler: false, checking: false, problem: ""
+  }
+  let issue = js_statements(vm)
+  if issue != "" then return Result.Error(issue) end if
   return Result.Ok(true)
+end fn
+
+pub fn execute_script(tree: dom_tree, source: text) -> Result<bool, text>
+  return register_script(tree, source, [])
+end fn
+
+# One input gesture shares a budget across all matching handlers. Only
+# already parsed blocks can execute. A failed dispatch retires the worker.
+pub fn dispatch_click(tree: dom_tree, listeners: array<js_listener>, target: i32) -> text
+  let budget = js_budget { statements: 0, dom_ops: 0 }
+  for callback in listeners
+    if callback.target != target then continue end if
+    let cells: array<js_binding> = []
+    for cell in callback.outer
+      cells.push(cell)
+    end for
+    for local in callback.locals
+      let pending = js_value { kind: "pending", data: "", number: 0, element: -1 }
+      cells.push(js_binding { name: local.name, fixed: local.fixed, value: pending })
+    end for
+    let vm = js_machine {
+      tree: tree, tokens: callback.tokens, at: callback.start, bindings: cells, listeners: [],
+      budget: budget, handler: true, checking: false, problem: ""
+    }
+    let issue = js_statements(vm)
+    if issue != "" then return issue end if
+  end for
+  return ""
 end fn

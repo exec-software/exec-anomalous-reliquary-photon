@@ -13,11 +13,12 @@ import photon.engine.css
 pub struct styled_page
   tree: dom_tree
   styles: array<box_style>
+  listeners: array<js_listener>
 end struct
 
 # Only original inline sources can execute. Capture them before the first
 # mutation so a textContent assignment cannot supply code to a later tag.
-fn run_scripts(tree: dom_tree) -> text
+fn run_scripts(tree: dom_tree, listeners: array<js_listener>) -> text
   let scripts: array<text> = []
   let ids: array<i32> = []
   let mut total = 0
@@ -43,7 +44,7 @@ fn run_scripts(tree: dom_tree) -> text
   let mut index = 0
   while index < scripts.len()
     if attached(tree, ids[index]) then
-      let outcome = execute_script(tree, scripts[index])
+      let outcome = register_script(tree, scripts[index], listeners)
       if outcome.is_error() then
         return "Script " + Convert.i32_to_text(index + 1) + " — " + outcome.unwrap_error()
       end if
@@ -59,11 +60,37 @@ pub fn prepare_page(source: text, scripts: bool) -> Result<styled_page, text>
   let parsed = parse_html(source)
   if parsed.is_error() then return Result.Error(parsed.unwrap_error()) end if
   let tree = parsed.unwrap()
+  let listeners: array<js_listener> = []
   if scripts then
-    let issue = run_scripts(tree)
+    let issue = run_scripts(tree, listeners)
     if issue != "" then return Result.Error(issue) end if
   end if
   let styled = compute_styles(tree)
   if styled.is_error() then return Result.Error(styled.unwrap_error()) end if
-  return Result.Ok(styled_page { tree: tree, styles: styled.unwrap() })
+  return Result.Ok(styled_page { tree: tree, styles: styled.unwrap(), listeners: listeners })
+end fn
+
+# Disabled is a boolean HTML attribute. Even disabled="false" disables it.
+pub fn has_click(doc: styled_page, id: i32) -> bool
+  if id < 1 or id >= doc.styles.len() or doc.tree.nodes[id].tag != "button"
+    or doc.styles[id].display == "none" or not attached(doc.tree, id) then return false end if
+  for attr in doc.tree.nodes[id].attrs
+    if attr.name == "disabled" then return false end if
+  end for
+  for listener in doc.listeners
+    if listener.target == id then return true end if
+  end for
+  return false
+end fn
+
+# Delivery is synchronous inside a private worker. Recompute the cascade
+# once, after all handlers, so rejected changes never produce a frame.
+pub fn click_button(doc: styled_page, id: i32) -> Result<bool, text>
+  if not has_click(doc, id) then return Result.Ok(false) end if
+  let issue = dispatch_click(doc.tree, doc.listeners, id)
+  if issue != "" then return Result.Error(issue) end if
+  let styled = compute_styles(doc.tree)
+  if styled.is_error() then return Result.Error(styled.unwrap_error()) end if
+  doc.styles = styled.unwrap()
+  return Result.Ok(true)
 end fn
