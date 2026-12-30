@@ -43,6 +43,10 @@ and preserve block bindings captured by listeners. The [optical switch](engine.m
 exercises this in a live panel. The [optional reference test](../tests/engine_reference.py)
 compares the supported subset with Node.js on local fixtures.
 
+[DOM class changes](adr/0030-engine-classes.md) are in development.
+Verify that hiding and revealing an element updates the visible controls
+without replacing its DOM identity or listeners.
+
 Before connecting a public website to the engine, qualify these boundaries.
 
 1. Bind one guest request to an address grant when Anomalous exposes an
