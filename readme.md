@@ -43,6 +43,12 @@ a Start page. [How document panels work](docs/engine.md#workspace-panels).
 
 ![The spectrum sample rendered by Photon in a temporary Linux workspace](docs/document-panel.png)
 
+To see Photon fetch a page from a [local development server](docs/engine.md#loopback-previews),
+run `python3 examples/loopback_demo.py`. **Ctrl+R** requests a new color.
+Resizing keeps the current one. The dedicated `./photon loopback URL`
+command accepts only trusted HTTP pages on `127.0.0.1` with an explicit
+port. Scripts stay off in these previews.
+
 Run `./photon test-engine` with the NIL SDK, Rust compiler and GNU binutils.
 This Djinn target works without a WebView provider or the browser's web
 dependencies. The VM is an unconfined reference for trusted tests.
@@ -389,6 +395,7 @@ The full capacity test needs enough memory for 25 mounted WebViews.
 
 ```sh
 python3 -B tests/document_panels.py
+python3 -B tests/loopback_panels.py
 python3 -B tests/downloads.py
 python3 -B tests/bookmarks.py
 python3 -B tests/profiles.py
@@ -419,7 +426,8 @@ Pass `--package ../Photon-linux` to any of those Python tests or to
 [Recently closed](docs/adr/0020-reopen-panels.md) ·
 [New-panel links](docs/adr/0021-panel-links.md) · [Page engine](docs/adr/0022-page-engine.md) ·
 [Linux worker](docs/adr/0024-linux-page-worker.md) ·
-[Document panels](docs/adr/0025-local-document-panels.md) · [Contributing](seed.md)
+[Document panels](docs/adr/0025-local-document-panels.md) ·
+[Loopback previews](docs/adr/0026-loopback-engine.md) · [Contributing](seed.md)
 
 [MIT](license) · [Notices](notice.md) · [Contributors](contributors.md) ·
 [Support Execute Software on Ko-fi](https://ko-fi.com/execsoftware)

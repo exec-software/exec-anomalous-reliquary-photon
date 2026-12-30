@@ -20,11 +20,18 @@ workers inside the temporary Linux workspace. [The paired-panel test](../tests/d
 checks that a live page keeps responding through a sibling renderer's
 exit, timeout and restart. Local slots reopen as Start pages.
 
-Before connecting a website to the engine, qualify these boundaries.
+The [host-owned loopback loader](adr/0026-loopback-engine.md) now handles
+a trusted HTTP document from one explicit local origin. The [panel
+test](../tests/loopback_panels.py) checks redirects, cancellation, saved
+sessions and resize. The [demo](engine.md#loopback-previews) makes each
+new response visible. This route always leaves scripts off.
 
-1. Put fetching and origin decisions in the host. Bind requests to a
-   document generation, apply policy across redirects and keep profile
-   data outside the worker. Start with offline fixtures and a loopback site.
+Before connecting a public website to the engine, qualify these boundaries.
+
+1. Define URL resolution and user-initiated link navigation inside the
+   engine. Keep each action tied to the active document and its origin.
+   Qualify cancellation and history against loopback fixtures before
+   adding DNS, verified HTTPS or any public network access.
 2. Add HTML recovery and DOM mutation cases, parser timing, JavaScript
    scopes and events, text shaping, hit testing and accessibility. Track
    compatibility against selected Web Platform Tests and Test262 cases.

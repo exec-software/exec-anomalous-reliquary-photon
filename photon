@@ -25,7 +25,7 @@ package_photon() {
   install -m755 scripts/launch.sh "$target/photon"
   install -m755 "$out/photon.native" "$target/lib/photon"
   install -m755 "$engine_dir/engine.native" "$target/lib/engine"
-  install -m644 examples/spectrum.html "$target/spectrum.html"
+  install -m644 examples/spectrum.html examples/loopback_demo.py "$target/"
   install -m644 "$NILWEBVIEW_PROVIDER" "$target/lib/libnilwebview.so"
   cp code/photon.nildata code/photon.svg code/field.html "$target/share/"
   cp docs/linux-package.md "$target/readme.md"
@@ -68,8 +68,9 @@ case ${1:-run} in
     cd "$caller"
     exec python3 -B "$root/scripts/install_user.py" "$1" "$2" ;;
   --version) cat version; exit ;;
-  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | panel [--scripts] FILE | render|preview [--scripts] [--width N] FILE | test-engine | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
-  panel) shift; route=panel ;;
+  --help|-h) echo 'Usage: ./photon [run|vm] [--profile NAME | --temporary] [--confirm] [ADDRESS] | panel [--scripts] FILE | loopback URL | render|preview [--scripts] [--width N] FILE | test-engine | sdk | deps | build | check | test | smoke | package NEW_DIRECTORY | deb NEW_FILE.deb | install-user FILE.deb | rollback-user PREVIOUS_DIRECTORY'; exit ;;
+  panel) shift; route=--panels ;;
+  loopback) shift; route=--loopback-panels ;;
   vm) shift; route=vm ;;
   run) if (( $# )); then shift; fi; route=native ;;
   *) route=native ;;
@@ -80,11 +81,11 @@ export GTK_THEME=${GTK_THEME:-Adwaita:dark}
 args=("$NILWEBVIEW_PROVIDER" "$root/code/photon.nildata" "$root/code/field.html" "$@")
 require_sdk
 build_inputs
-if [[ $route = panel ]]; then
+if [[ $route = --panels || $route = --loopback-panels ]]; then
   engine_inputs
   if ! current_build || ! current_engine; then run_djinn build; fi
   cd "$caller"
-  exec "$engine_dir/engine.native" --panels "$out/photon.native" "${args[@]}"
+  exec "$engine_dir/engine.native" "$route" "$out/photon.native" "${args[@]}"
 fi
 current_build || run_djinn build
 if [[ $route = vm ]]; then

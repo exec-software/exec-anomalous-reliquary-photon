@@ -99,7 +99,7 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
     if input.is_error() then
       desk.note = input.unwrap_error()
     else
-      let issue = open_document(desk, input.unwrap(), false, false)
+      let issue = open_document(desk, input.unwrap(), false, "", false)
       if issue != "" then desk.note = issue end if
     end if
     return
@@ -133,7 +133,7 @@ fn finish_dialog(ui: shell, desk: session, event: nil.std.ui::Event)
       desk.focus = false
       invalidate(desk)
     end if
-    desk.note = if action == "save" and has_documents(desk) then "Session saved. Local documents reopen as Start pages."
+    desk.note = if action == "save" and has_documents(desk) then "Session saved. Previews reopen as Start pages."
       else "Session saved." end if
   end if
 end fn
@@ -335,11 +335,15 @@ fn run(ui: shell, desk: session, markup: text, options: launch_options) -> text
   if issue != "" then return issue end if
   let profile_issue = start_profiles(ui.recovery, desk, options)
   if profile_issue != "" then return profile_issue end if
-  if options.document_path != "" then
-    let source = local_source(options.document_path)
-    if source.is_error() then return source.unwrap_error() end if
+  if options.document_path != "" or options.loopback_origin != "" then
+    let mut contents = ""
+    if options.document_path != "" then
+      let source = local_source(options.document_path)
+      if source.is_error() then return source.unwrap_error() end if
+      contents = source.unwrap()
+    end if
     desk.local_files = true
-    let panel_issue = open_document(desk, source.unwrap(), options.scripts, true)
+    let panel_issue = open_document(desk, contents, options.scripts, options.loopback_origin, true)
     if panel_issue != "" then return panel_issue end if
   end if
   if options.address != "" then
@@ -394,7 +398,7 @@ fn start(host: nil.std.ui::Window, provider: text, markup: text, options: launch
   let actions = ["load", "save", "export", "recovery", "profiles", "downloads", "quit", "desk-new", "overview", "desk-left", "desk-right", "confirm-close",
     "new", "panel-link", "close", "reopen", "recent", "panel-next", "panel-prev", "focus", "reload", "home", "pair", "stage", "escape", "tile", "bookmark", "bookmarks"]
   let mut document_count = 0
-  if options.document_path != "" then
+  if options.document_path != "" or options.loopback_origin != "" then
     titles.push("Open local HTML…")
     shortcuts.push("Ctrl+Alt+O")
     actions.push("document")
@@ -459,7 +463,7 @@ fn launch() -> text
   if arg_count() < 3 then return "Use the photon launcher." end if
   let options = read_options(3)
   if options.is_error() then return options.unwrap_error() end if
-  if options.unwrap().document_path != "" then
+  if options.unwrap().document_path != "" or options.unwrap().loopback_origin != "" then
     writeln("hello")
     flush()
     if read_line_option().unwrap_or("") != "READY" then return "The local document channel is unavailable." end if

@@ -5,31 +5,52 @@
 //! one supervised worker thread, one requested width and at most one reply.
 //! No poll, close or resize waits for a renderer to finish.
 
-use super::{getppid, invalid, reserve_stdio, Renderer};
+use super::{getppid, invalid, loopback, reserve_stdio, Renderer};
 use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Read, Write};
 use std::net::Shutdown;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const LIMIT: usize = 15;
-const FAILURE: &[u8] = b"E1\n";
-
-pub fn enter(args: &[&OsStr]) -> io::Result<()> {
-    if !(args.len() == 5 || (args.len() == 6 && args[4] == "--scripts")) {
-        return Err(invalid());
-    }
-    reserve_stdio()?;
-    let (ui, relay) = UnixStream::pair()?;
-    let mut broker = Command::new("/proc/self/exe")
+pub fn enter(args: &[&OsStr], network: bool) -> io::Result<()> {
+    let mut gui = Command::new(*args.first().ok_or_else(invalid)?);
+    let mut relay_command = Command::new("/proc/self/exe");
+    relay_command
         .arg("--panel-broker")
-        .arg(std::process::id().to_string())
+        .arg(std::process::id().to_string());
+    reserve_stdio()?;
+    let (mut ui, relay) = UnixStream::pair()?;
+    let args_for_ui = args.get(1..4).ok_or_else(invalid)?;
+    gui.args(args_for_ui).arg("--panel-host");
+    if network {
+        let usage = || io::Error::from(io::ErrorKind::InvalidInput);
+        if args.len() != 5 {
+            return Err(usage());
+        }
+        let url = args[4].as_bytes();
+        let origin = loopback::validate(url).map_err(|_| usage())?;
+        // Send the authorized target once, before handing the socket to
+        // the UI. No path or query remains in the broker or GUI argv.
+        ui.write_all(&(url.len() as u16).to_be_bytes())?;
+        ui.write_all(url)?;
+        relay_command.arg("--loopback");
+        gui.arg("--loopback").arg(origin);
+    } else {
+        if !(args.len() == 5 || (args.len() == 6 && args[4] == "--scripts")) {
+            return Err(invalid());
+        }
+        gui.args(&args[4..]);
+    }
+    let mut broker = relay_command
         .env_clear()
         .current_dir("/")
         .stdin(Stdio::from(OwnedFd::from(relay.try_clone()?)))
@@ -38,10 +59,7 @@ pub fn enter(args: &[&OsStr]) -> io::Result<()> {
         .spawn()?;
     // Preserve the launcher's PID for GTK. The browser's channel constructor
     // restores CLOEXEC on 0 and 1 before the UI can launch any web process.
-    let error = Command::new(args[0])
-        .args(&args[1..4])
-        .arg("--panel-host")
-        .args(&args[4..])
+    let error = gui
         .env("PHOTON_PANEL_CHANNEL", "1")
         .stdin(Stdio::from(OwnedFd::from(ui.try_clone()?)))
         .stdout(Stdio::from(OwnedFd::from(ui)))
@@ -51,11 +69,60 @@ pub fn enter(args: &[&OsStr]) -> io::Result<()> {
     Err(error)
 }
 
+enum Input {
+    Local(Vec<u8>, bool),
+    Loopback(Arc<[u8]>),
+}
+
+enum Failure {
+    Renderer,
+    Fetch,
+    Redirect,
+    Timeout,
+}
+
+impl Failure {
+    fn reply(&self) -> &'static [u8] {
+        match self {
+            Self::Renderer => b"E1\n",
+            Self::Fetch => b"N1\n",
+            Self::Redirect => b"N2\n",
+            Self::Timeout => b"N3\n",
+        }
+    }
+}
+
+impl Input {
+    fn run(self, slot: &Mutex<Slot>, cancelled: &AtomicBool) -> Result<(), Failure> {
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let (mut bytes, scripts) = match self {
+            Self::Local(bytes, scripts) => (bytes, scripts),
+            Self::Loopback(url) => {
+                let body = loopback::fetch(&url, cancelled).map_err(|err| match err.kind() {
+                    io::ErrorKind::PermissionDenied => Failure::Redirect,
+                    io::ErrorKind::TimedOut => Failure::Timeout,
+                    _ => Failure::Fetch,
+                })?;
+                (body, false)
+            }
+        };
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        // A worker receives source bytes only after acknowledging confinement.
+        // The last newline is a delimiter outside the declared source length.
+        bytes.push(b'\n');
+        render(slot, if scripts { "1" } else { "0" }, &bytes).map_err(|_| Failure::Renderer)
+    }
+}
+
 enum State {
     Pending,
     Idle,
     Ready(Vec<u8>),
-    Failed,
+    Failed(Failure),
     Closed,
 }
 
@@ -69,6 +136,7 @@ struct Panel {
     id: u64,
     slot: Arc<Mutex<Slot>>,
     task: Option<JoinHandle<()>>,
+    cancelled: Arc<AtomicBool>,
 }
 
 fn render(slot: &Mutex<Slot>, scripts: &str, source: &[u8]) -> io::Result<()> {
@@ -129,28 +197,32 @@ impl Panel {
             id,
             slot,
             task: None,
+            cancelled: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    fn start(&mut self, scripts: bool, source: Vec<u8>) {
+    fn start(&mut self, input: Input) {
+        let cancelled = self.cancelled.clone();
         let shared = self.slot.clone();
         self.task = thread::Builder::new()
             .spawn(move || {
-                let flag = if scripts { "1" } else { "0" };
-                if render(&shared, flag, &source).is_err() {
-                    shared.lock().unwrap().state = State::Failed;
+                if let Err(reason) = input.run(&shared, &cancelled) {
+                    let mut slot = shared.lock().unwrap();
+                    if !matches!(slot.state, State::Closed) {
+                        slot.state = State::Failed(reason);
+                    }
                 }
             })
             .ok();
         if self.task.is_none() {
-            self.slot.lock().unwrap().state = State::Failed;
+            self.slot.lock().unwrap().state = State::Failed(Failure::Renderer);
         }
     }
 
     fn resize(&self, width: u16) {
         let mut current = self.slot.lock().unwrap();
         current.width = width;
-        if !matches!(current.state, State::Failed) {
+        if !matches!(current.state, State::Failed(_)) {
             current.state = State::Pending;
             if let Some(task) = &self.task {
                 task.thread().unpark();
@@ -159,6 +231,7 @@ impl Panel {
     }
 
     fn close(self) -> Option<JoinHandle<()>> {
+        self.cancelled.store(true, Ordering::Release);
         let mut current = self.slot.lock().unwrap();
         current.state = State::Closed;
         if let Some(peer) = current.interrupt.take() {
@@ -180,7 +253,7 @@ struct Workspace {
 }
 
 impl Workspace {
-    fn start(&mut self, id: u64, width: u16, scripts: bool, source: Vec<u8>) -> io::Result<()> {
+    fn start(&mut self, id: u64, width: u16, input: Input) -> io::Result<()> {
         // Keep capacity failures local too. Bound the queue for rejected
         // requests in case the trusted UI stops consuming its responses.
         if self.panels.len() >= 2 * LIMIT || self.panels.iter().any(|p| p.id == id) {
@@ -189,11 +262,11 @@ impl Workspace {
         let mut panel = Panel::new(id, width);
         if self.panels.iter().filter(|p| p.task.is_some()).count() >= LIMIT
             || self.retiring.len() >= LIMIT
-            || source.contains(&0)
+            || matches!(&input, Input::Local(bytes, _) if bytes.contains(&0))
         {
-            panel.slot.lock().unwrap().state = State::Failed;
+            panel.slot.lock().unwrap().state = State::Failed(Failure::Renderer);
         } else {
-            panel.start(scripts, source);
+            panel.start(input);
         }
         self.panels.push_back(panel);
         Ok(())
@@ -213,7 +286,7 @@ impl Workspace {
             let (width, state) = {
                 let mut slot = panel.slot.lock().unwrap();
                 let outcome = match slot.state {
-                    State::Ready(_) | State::Failed => {
+                    State::Ready(_) | State::Failed(_) => {
                         std::mem::replace(&mut slot.state, State::Idle)
                     }
                     _ => State::Idle,
@@ -227,10 +300,10 @@ impl Workspace {
                     write!(out, "{id} {width} ")?;
                     return out.write_all(&frame);
                 }
-                State::Failed => {
+                State::Failed(reason) => {
                     self.remove(panel);
                     write!(out, "{id} {width} ")?;
-                    return out.write_all(FAILURE);
+                    return out.write_all(reason.reply());
                 }
                 _ => self.panels.push_back(panel),
             }
@@ -258,7 +331,21 @@ fn number(value: &str, min: u64, max: u64) -> io::Result<u64> {
     Ok(n)
 }
 
-fn handle(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+fn handle(mut input: impl BufRead, mut out: impl Write, network: bool) -> io::Result<()> {
+    let mut target: Option<Arc<[u8]>> = if network {
+        let mut count = [0u8; 2];
+        input.read_exact(&mut count)?;
+        let size = u16::from_be_bytes(count) as usize;
+        if !(1..=2048).contains(&size) {
+            return Err(invalid());
+        }
+        let mut url = vec![0; size];
+        input.read_exact(&mut url)?;
+        loopback::validate(&url)?;
+        Some(url.into())
+    } else {
+        None
+    };
     let mut workspace = Workspace::default();
     let mut header = String::new();
     loop {
@@ -276,10 +363,18 @@ fn handle(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
                 let id = number(id, 1, i64::MAX as u64)?;
                 let width = number(width, 160, 2048)? as u16;
                 let len = number(len, 0, 65536)? as usize;
-                let mut source = vec![0; len + 1];
-                input.read_exact(&mut source[..len])?;
-                source[len] = b'\n';
-                workspace.start(id, width, *scripts == "1", source)?;
+                let mut source = vec![0; len];
+                input.read_exact(&mut source)?;
+                workspace.start(id, width, Input::Local(source, *scripts == "1"))?;
+            }
+            // There is only one network preview per launch. A permanent
+            // dismissal drops the original URL while file panels keep working.
+            ["forget"] => target = None,
+            ["fetch", id, width] => {
+                let id = number(id, 1, i64::MAX as u64)?;
+                let width = number(width, 160, 2048)? as u16;
+                let url = target.as_ref().ok_or_else(invalid)?;
+                workspace.start(id, width, Input::Loopback(url.clone()))?;
             }
             ["size", id, width] => {
                 let id = number(id, 1, i64::MAX as u64)?;
@@ -301,7 +396,7 @@ fn handle(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
     }
 }
 
-pub fn run(parent: &[u8]) -> io::Result<()> {
+pub fn run(parent: &[u8], network: bool) -> io::Result<()> {
     extern "C" {
         fn signal(number: i32, handler: usize) -> usize;
     }
@@ -315,7 +410,7 @@ pub fn run(parent: &[u8]) -> io::Result<()> {
     }
     // Both ends of the UI socket are CLOEXEC in Photon. EOF on normal quit
     // or a crash drops Workspace and reaps all children before we exit.
-    handle(io::stdin().lock(), io::stdout().lock())
+    handle(io::stdin().lock(), io::stdout().lock(), network)
 }
 
 #[cfg(test)]
@@ -330,6 +425,7 @@ mod tests {
         handle(
             &b"hello\nstart 7 0 7 600\n\0poll\nXsize 7 400\npoll\npoll\n"[..],
             &mut reply,
+            false,
         )
         .unwrap();
         assert_eq!(reply, b"READY\n7 400 E1\n-\n");
@@ -343,8 +439,35 @@ mod tests {
             "size 4 2049\n",
             "close 01\n",
             "close 0\n",
+            "fetch 1 640\n",
         ] {
-            assert!(handle(bad.as_bytes(), io::sink()).is_err(), "{bad}");
+            assert!(handle(bad.as_bytes(), io::sink(), false).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_launch_can_select_a_loopback_address() {
+        let url = b"http://127.0.0.1:8123/first?query";
+        let mut setup = (url.len() as u16).to_be_bytes().to_vec();
+        setup.extend_from_slice(url);
+        let mut ready = Vec::new();
+        let mut stream = setup.clone();
+        stream.extend_from_slice(b"hello\npoll\n");
+        handle(&stream[..], &mut ready, true).unwrap();
+        assert_eq!(ready, b"READY\n-\n");
+        for malformed in [
+            "forget\nfetch 2 900\n",
+            "fetch 2 900 /other\n",
+            "fetch 2 900 1\n",
+            "fetch 0 900\n",
+            "fetch 1 0\n",
+        ] {
+            let mut stream = setup.clone();
+            stream.extend_from_slice(malformed.as_bytes());
+            assert!(handle(&stream[..], io::sink(), true).is_err());
+        }
+        for prefix in [&setup[..setup.len() - 1], &[0, 0], &[8, 1], &[0, 1, b'x']] {
+            assert!(handle(prefix, io::sink(), true).is_err());
         }
     }
 
@@ -363,7 +486,7 @@ mod tests {
         let old = workspace.panels.pop_front().unwrap();
         assert_eq!(old.id, 1);
         assert_eq!(old.slot.lock().unwrap().width, 480);
-        old.slot.lock().unwrap().state = State::Failed;
+        old.slot.lock().unwrap().state = State::Failed(Failure::Renderer);
         workspace.remove(old);
         workspace.poll(&mut reply).unwrap();
         assert_eq!(reply, b"2 400 L1\n-\n");

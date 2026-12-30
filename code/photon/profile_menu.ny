@@ -17,13 +17,14 @@ pub struct launch_options
   confirm: bool
   address: text
   document_path: text
+  loopback_origin: text
   scripts: bool
 end struct
 
 # Parse here so both launchers, the VM and the packaged binary agree. A bad
 # profile option must never become a web search or a different identity.
 pub fn read_options(first: i64) -> Result<launch_options, text>
-  let options = launch_options { name: "", temporary: false, confirm: false, address: "", document_path: "", scripts: false }
+  let options = launch_options { name: "", temporary: false, confirm: false, address: "", document_path: "", loopback_origin: "", scripts: false }
   let mut i = first
   if i < arg_count() and arg(i) == "--panel-host" then
     if get_environment_variable("PHOTON_PANEL_CHANNEL").unwrap_or("") != "1" then
@@ -32,6 +33,16 @@ pub fn read_options(first: i64) -> Result<launch_options, text>
     let cleared = unset_environment_variable("PHOTON_PANEL_CHANNEL")
     if cleared.is_error() then return Result.Error("Could not prepare the document channel.") end if
     i = i + 1
+    # The native launcher has already given the broker its one target.
+    # The shell receives only a display origin and never an HTTP path.
+    if i + 2 == arg_count() and arg(i) == "--loopback" then
+      options.temporary = true
+      options.loopback_origin = arg(i + 1)
+      if not starts_with(options.loopback_origin, "http://127.0.0.1:") then
+        return Result.Error("Invalid loopback preview origin.")
+      end if
+      return Result.Ok(options)
+    end if
     if i < arg_count() and arg(i) == "--scripts" then
       options.scripts = true
       i = i + 1
