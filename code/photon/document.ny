@@ -10,10 +10,12 @@ import nil.std.text
 import photon.engine.frame
 import photon.engine.layout
 
-# Local capabilities have the lifetime of a single open panel. The shell
-# keeps a snapshot so restart cannot follow a replacement file or symlink.
+# Files restart from a snapshot. A loopback preview has no local bytes
+# or script permission. Its display origin is never a navigation target.
 pub struct panel_document
   source: text
+  origin: text
+  issue: text
   scripts: bool
   serial: text
   width: i32
@@ -29,9 +31,10 @@ pub fn local_source(path: text) -> Result<text, text>
   return source
 end fn
 
-pub fn new_document(source: text, scripts: bool, serial: i64) -> panel_document
+pub fn new_document(source: text, scripts: bool, serial: i64, origin: text) -> panel_document
   return panel_document {
-    source: source, scripts: scripts, serial: Convert.i64_to_text(serial),
+    source: if origin == "" then source else "" end if, origin: origin, issue: "",
+    scripts: scripts and origin == "", serial: Convert.i64_to_text(serial),
     width: 0, status: "opening", frame_json: ""
   }
 end fn
@@ -77,7 +80,9 @@ end fn
 
 pub fn document_state(doc: panel_document) -> text
   let frame = if doc.frame_json == "" then "" else ",\"frame\":" + doc.frame_json end if
-  return "{\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts) + frame + "}"
+  let origin = to_json(string_value(doc.origin).unwrap()).unwrap()
+  return "{\"status\":\"" + doc.status + "\",\"scripts\":" + truth(doc.scripts)
+    + ",\"origin\":" + origin + ",\"issue\":\"" + doc.issue + "\"" + frame + "}"
 end fn
 
 pub fn poll_document_channel() -> Option<text>
@@ -102,7 +107,10 @@ pub fn size_document(doc: panel_document, width: i32)
   if pixels < 160 then pixels = 160 end if
   if pixels > 2048 then pixels = 2048 end if
   if doc.width == pixels then return end if
-  if doc.width == 0 then
+  if doc.width == 0 and doc.origin != "" then
+    # No URL or script flag exists in this command.
+    writeln("fetch " + doc.serial + " " + decimal(pixels))
+  else if doc.width == 0 then
     let flag = if doc.scripts then "1" else "0" end if
     writeln("start " + doc.serial + " " + flag + " " + Convert.i64_to_text(doc.source.len()) + " " + decimal(pixels))
     write(doc.source)
@@ -114,10 +122,16 @@ pub fn size_document(doc: panel_document, width: i32)
 end fn
 
 # A superseded frame never replaces the one currently being displayed.
-# E1 is terminal for its generation even when the viewport changed.
+# A terminal result retires its generation even when the viewport changed.
 pub fn accept_frame(doc: panel_document, serial: text, width: i32, payload: text) -> bool
   if doc.serial != serial or doc.status == "failed" or doc.width == 0 then return false end if
-  if payload == "E1" then
+  if doc.origin != "" then
+    if payload == "N1" then doc.issue = "fetch"
+    else if payload == "N2" then doc.issue = "redirect"
+    else if payload == "N3" then doc.issue = "timeout"
+    end if
+  end if
+  if payload == "E1" or doc.issue != "" then
     doc.status = "failed"
     doc.frame_json = ""
     return true

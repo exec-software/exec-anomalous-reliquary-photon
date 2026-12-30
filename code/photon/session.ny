@@ -699,21 +699,21 @@ end fn
 
 # Render identities are separate from panel IDs. A restore may reuse a
 # panel number, but cannot inherit a late reply or local file access.
-fn attach_document(desk: session, tab: page, source: text, scripts: bool)
+fn attach_document(desk: session, tab: page, source: text, scripts: bool, origin: text)
   if desk.document_serial == 9223372036854775807 then
     desk.note = "No document IDs remain. Open a new window."
     return
   end if
   forget_document(tab)
   desk.document_serial = desk.document_serial + 1
-  tab.local_doc = Option.Some(new_document(source, scripts, desk.document_serial))
+  tab.local_doc = Option.Some(new_document(source, scripts, desk.document_serial, origin))
   tab.warning = ""
   tab.busy = true
   desk.focus = false
   invalidate(desk)
 end fn
 
-pub fn open_document(desk: session, source: text, scripts: bool, first: bool) -> text
+pub fn open_document(desk: session, source: text, scripts: bool, origin: text, first: bool) -> text
   if not desk.local_files or desk.overlay != "" then return "" end if
   if not first then
     let before = desk.layout.next_panel
@@ -726,7 +726,7 @@ pub fn open_document(desk: session, source: text, scripts: bool, first: bool) ->
   if tab.view.is_some() or tab.local_doc.is_some() or address_of(tab) != "" then
     return "Expected a fresh document panel."
   end if
-  attach_document(desk, tab, source, scripts)
+  attach_document(desk, tab, source, scripts, origin)
   return ""
 end fn
 
@@ -931,7 +931,7 @@ pub fn dispatch(desk: session, command: text) -> text
   if tab.local_doc.is_some() then
     let doc = tab.local_doc.unwrap()
     if command == "reload" then
-      if desk.local_files then attach_document(desk, tab, doc.source, doc.scripts)
+      if desk.local_files then attach_document(desk, tab, doc.source, doc.scripts, doc.origin)
       else desk.note = "Open a new window to restart the local engine." end if
       return ""
     else if command == "stop" then

@@ -40,13 +40,18 @@ fn common(desk: session, id: i32) -> text
     + ",\"stage\":" + num(space.stage) + ",\"pair\":" + num(space.pair)
 end fn
 
+fn preview_origin(tab: page) -> text
+  if tab.local_doc.is_none() then return "" end if
+  return tab.local_doc.unwrap().origin
+end fn
+
 fn summary(desk: session, space: workspace) -> text
   let mut panels = "["
   for item in space.panels
     if panels != "[" then panels = panels + "," end if
     let tab = find_page(desk, item.id).unwrap()
     panels = panels + "[" + num(item.id) + "," + q(address_of(tab)) + "," + flag(item.folded)
-      + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "," + flag(tab.local_doc.is_some()) + "]"
+      + "," + flag(tab.busy or tab.loading) + "," + flag(tab.request != "") + "," + flag(tab.local_doc.is_some()) + "," + q(preview_origin(tab)) + "]"
   end for
   return panels + "]"
 end fn
@@ -75,8 +80,13 @@ fn workspace_maps(desk: saved_session, live: Option<session>) -> text
       # Only live maps use the running panel IDs. Exports have new IDs
       # and always preview the Start pages that the file will restore.
       let mut local = false
-      if live.is_some() then local = find_page(live.unwrap(), item.id).unwrap().local_doc.is_some() end if
-      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + url + ",\"local\":" + flag(local)
+      let mut origin = ""
+      if live.is_some() then
+        let active_page = find_page(live.unwrap(), item.id).unwrap()
+        local = active_page.local_doc.is_some()
+        origin = preview_origin(active_page)
+      end if
+      out = out + "{\"id\":" + num(item.id) + ",\"url\":" + url + ",\"local\":" + flag(local) + ",\"origin\":" + q(origin)
         + ",\"folded\":" + flag(item.folded) + ",\"x\":" + num(item.x) + ",\"y\":" + num(item.y)
         + ",\"w\":" + num(item.w) + ",\"h\":" + num(item.h) + "}"
     end for

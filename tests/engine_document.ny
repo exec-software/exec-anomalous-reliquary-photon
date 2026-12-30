@@ -14,7 +14,7 @@ fn check(ok: bool, why: text)
 end fn
 
 fn main() -> i32
-  let doc = new_document("local source stays private", true, 41)
+  let doc = new_document("local source stays private", true, 41, "")
   let literal = "π|🚀 </script> \"quotes\" \\"
   let payload = "P1|320|40|#abcdef|2|R|0|0|320|40|#222222|T|10|16|280|16|#ffffff|1|"
     + Convert.i64_to_text(literal.len()) + "|" + literal + "|"
@@ -32,12 +32,25 @@ fn main() -> i32
   check(not accept_frame(doc, "41", 320, payload) and document_state(doc) == state, "stale redraw")
   check(accept_frame(doc, "41", 320, "E1") and doc.status == "failed", "failed during resize")
   check(doc.frame_json == "" and not accept_frame(doc, "41", 480, "L1"), "revived a failed worker")
-  let next = new_document(doc.source, false, 42)
+  let next = new_document(doc.source, false, 42, "")
   next.width = 320
   check(not accept_frame(next, "41", 320, payload), "replaced generation")
   check(accept_frame(next, "42", 320, "P1|320|1|#ffffff|0|") and next.status == "ready", "empty frame")
   check(accept_frame(next, "42", 320, "P1|320|1|#ffffff|1|Z|") and next.status == "failed", "malformed frame")
   check(index_of(document_state(next), "\"frame\"") < 0 and not next.scripts, "failed panel state")
+  let origin = "http://127.0.0.1:8123"
+  for reason in ["N1", "N2", "N3"]
+    let preview = new_document("never paint these bytes", true, 43, origin)
+    check(preview.source == "" and not preview.scripts, "network source or script permission")
+    preview.width = 320
+    check(not accept_frame(preview, "42", 320, reason), "retired fetch replaced its successor")
+    check(accept_frame(preview, "43", 320, payload), "loopback frame")
+    check(index_of(document_state(preview), origin) >= 0, "missing preview origin")
+    preview.width = 400
+    check(accept_frame(preview, "43", 320, reason), "network failure during resize")
+    check(preview.status == "failed" and preview.frame_json == "" and preview.issue != "", "network error detail")
+    check(not accept_frame(preview, "43", 400, "L1"), "late layout revived a cancelled fetch")
+  end for
   writeln("Photon document painting and generation checks passed")
   return 0
 end fn
