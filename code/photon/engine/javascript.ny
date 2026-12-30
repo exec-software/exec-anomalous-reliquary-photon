@@ -507,6 +507,28 @@ fn js_enter(vm: js_machine, scope: i32) -> array<js_binding>
   return cells
 end fn
 
+# During validation js_enter has no declaration table yet. Look ahead
+# only in a nested listener block to decide whether the parameter syntax
+# applies. Token kinds keep quoted braces and deeper blocks out of scope.
+fn js_shadows_parameter(vm: js_machine) -> bool
+  let mut i = vm.at
+  let mut nested = 0
+  while vm.tokens[i].kind != "end"
+    let token = vm.tokens[i]
+    if token.kind == "}" then
+      if nested == 0 then return false end if
+      nested = nested - 1
+    else if token.kind == "{" then
+      nested = nested + 1
+    else if nested == 0 and token.kind == "name" and (token.value == "let" or token.value == "const")
+      and vm.tokens[i + 1].kind == "name" and vm.tokens[i + 1].value == vm.parameter then
+      return true
+    end if
+    i = i + 1
+  end while
+  return false
+end fn
+
 fn js_block(vm: js_machine, evaluate: bool, depth: i32) -> text
   let start = vm.at
   if not js_take(vm, "{") then return "Expected a braced block" end if
@@ -516,7 +538,11 @@ fn js_block(vm: js_machine, evaluate: bool, depth: i32) -> text
   end if
   let outer = vm.bindings
   let parameter = vm.parameter
-  if not vm.checking then vm.bindings = js_enter(vm, start) end if
+  if not vm.checking then
+    vm.bindings = js_enter(vm, start)
+  else if parameter != "" and start != vm.handler_scope and js_shadows_parameter(vm) then
+    vm.parameter = ""
+  end if
   let issue = js_statements(vm, start, depth)
   vm.bindings = outer
   vm.parameter = parameter
@@ -617,10 +643,7 @@ fn js_statement(vm: js_machine, scope: i32, depth: i32) -> text
     let name = vm.tokens[vm.at].value
     if not js_take(vm, "name") or js_reserved(name) then return "Expected a binding name" end if
     if vm.checking then
-      if name == vm.parameter then
-        if scope == vm.handler_scope then return "Cannot redeclare the click parameter" end if
-        vm.parameter = ""
-      end if
+      if name == vm.parameter and scope == vm.handler_scope then return "Cannot redeclare the click parameter" end if
       for local in vm.declarations
         if local.scope == scope and local.name == name then return "Expected an unused binding name" end if
       end for

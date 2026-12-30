@@ -84,6 +84,11 @@ search for every button on every frame used a large share of the
 worker CPU allowance. Index paths once and recheck visibility and
 attachment on each use.
 
+When a nested block shadows the event parameter, apply the local
+binding rules from the opening brace. A skipped operand may mention
+that local before the declaration. Reading it on a live path must
+fail until initialization. Include both cases when changing validation.
+
 The [Debian build](docs/adr/0018-debian-desktop.md) uses the same package
 directory. Keep the system launcher link relative so staged installations
 can run in a private root. Check the incoming application thoroughly.

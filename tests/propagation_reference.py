@@ -55,6 +55,17 @@ def cases():
             out.textContent = out.textContent + e.target.textContent;
         }, true);
     """, 2
+    yield 'nested parameter shadow', """
+        outer.addEventListener('click', e => {
+            if (e.bubbles) {
+                const before = true ? 'ok' : e;
+                if (false) { out.textContent = e; }
+                const e = 1;
+                out.textContent = out.textContent + before + e;
+            }
+            out.textContent = out.textContent + e.eventPhase;
+        });
+    """, 2
     yield 'stop only once', """
         let first = true;
         inner.addEventListener('click', (e) => {

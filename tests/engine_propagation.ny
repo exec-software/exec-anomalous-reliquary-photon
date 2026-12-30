@@ -70,6 +70,23 @@ fn phases()
   press(doc, "b", "o1g1G3O3")
 end fn
 
+fn shadowing()
+  # The local declaration shadows the argument for its entire block.
+  # Skipping a read is valid, but evaluating it before initialization fails.
+  for kind in ["const", "let"]
+    let doc = open_page("a.addEventListener('click', e => { if (true) {"
+      + "const brace = '}'; const before = true ? 'ok' : e; if (false) { out.textContent = e; }"
+      + kind + " e = 1; out.textContent = before + e; } out.textContent = out.textContent + e.eventPhase; });")
+    press(doc, "a", "ok12")
+    let early = open_page("a.addEventListener('click', e => { if (true) {"
+      + "out.textContent = e; " + kind + " e = 1; } });")
+    check(click_button(early, element_by_id(early.tree, "a")).is_error(), "Read a pending local as the event")
+  end for
+  let nested = open_page("a.addEventListener('click', e => { if (true) {"
+    + "if (false) { let e = 2; } const brace = '{'; out.textContent = e.type; } });")
+  press(nested, "a", "click")
+end fn
+
 fn stops()
   # A stop applies after this group. An immediate stop also skips the
   # remaining listeners in the group, but finishes the current callback.
@@ -135,6 +152,7 @@ end fn
 fn main() -> i32
   delegation()
   phases()
+  shadowing()
   stops()
   frozen_path()
   refusals()
